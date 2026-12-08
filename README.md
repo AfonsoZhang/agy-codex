@@ -4,13 +4,17 @@ Codex is excellent at writing code. Over time, we've found it harder to talk
 through a change with Codex or pick up a conversation where we left off.
 It increasingly feels like a tool we reach for once we know what we want to build.
 
-That's why we built `agy-codex`. You can talk through a change in Antigravity
-or Claude Code, hand the coding task to Codex, and send a follow-up to the same
-Codex thread when you want to steer the work.
+That's why we built `agy-codex`. Say you're planning a migration in Antigravity
+or Claude Code. Ask Codex to review the patch in the background while you work
+out the rollout plan in the same conversation. An asynchronous call returns a
+job ID you can use to check progress. When the review is ready, you can ask
+“Which callers would this break?” in the Codex thread that reviewed the patch.
 
-The MCP service and CLI share saved
-threads and asynchronous jobs in `~/.codex/state/codex-exec/`. Existing Novum
-sessions remain available after installing the standalone project.
+Use `--async` on the CLI or `async: true` via MCP. Both share job and thread
+records, so you can start a review in chat and check it from your terminal.
+For parallel coding tasks, `--worktree` gives each task its own Git worktree
+so you can inspect the changes separately. Existing Novum sessions remain
+available in `~/.codex/state/codex-exec/`.
 
 ## Install
 
