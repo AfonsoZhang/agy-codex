@@ -1,8 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <title>Codex Bridge terminal prompt and receipt checkmark</title>
-  <rect x="24" y="24" width="208" height="208" rx="44" fill="#0F172A" stroke="#38BDF8" stroke-width="4"/>
-  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M62 83l30 26-30 26m39 0h29" stroke="#F8FAFC" stroke-width="12"/>
-    <path d="M148 147l17 17 34-40" stroke="#38BDF8" stroke-width="13"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">Codex Bridge — terminal prompt and review receipt</title>
+  <rect x="8" y="8" width="240" height="240" rx="54" fill="#163846"/>
+  <g stroke-linejoin="round">
+    <path d="M35 116 123 65q5-3 10 0l87 50v23l-87 51q-5 3-10 0l-88-51Z" fill="#376079"/>
+    <path d="m35 116 88-51q5-3 10 0l87 50-88 51q-5 3-10 0Z" fill="#edf8f5"/>
+    <path d="m77 111 27-1-1 16" fill="none" stroke="#163846" stroke-width="10" stroke-linecap="round"/>
+    <path d="m123 125 4 11 47-28" fill="none" stroke="#226b71" stroke-width="10" stroke-linecap="round"/>
+    <path d="m135 178 62-36" fill="none" stroke="#9fe3d5" stroke-width="6" stroke-linecap="round"/>
   </g>
 </svg>

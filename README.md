@@ -1,96 +1,148 @@
-# agy-codex
+# ![agy-codex · Antigravity + Codex](assets/bridge.svg)
 
-用 **Antigravity + Codex** 替代 Claude Code：在 Antigravity 里讨论需求、定方案，再通过 `agy-codex` 把实现和代码审查交给 Codex。整套流程无需 Claude 账号。
+用 **Antigravity + Codex** 替代 Claude Code。在 Antigravity 里讨论需求、定方案，再通过 `agy-codex` 把实现和代码审查交给 Codex。整套流程无需 Claude 账号。
+
+[快速开始](#快速开始) · [终端用法](#终端用法) · [MCP 工具](#mcp-工具) · [配置与排查](#配置与排查)
 
 中文开发者社区曾集中反馈 Claude 账号被封，中国大陆也不在 Anthropic 的支持地区之列。对于因此想换掉 Claude Code 的开发者，Antigravity 可以从项目开始就作为对话入口，之后每次改代码、看审查结果，也都在这里继续。[社区反馈汇总](https://dev.agent.space/zh-hans/blog/claude-code-account-suspended-china) · [Anthropic 支持地区政策](https://www.anthropic.com/legal/supported-regions)
 
-比如，你让 Codex 审查一次数据库迁移，插件会在后台启动 `codex exec` 并返回任务 ID。你可以用它查看进度。审查完成后，Antigravity 默认只收到状态、Codex 会话 ID 和报告路径。想知道“这次迁移会影响哪些调用方？”时，可以沿用会话 ID 追问，也可以让 Antigravity 只读取报告中的相关段落，节省对话上下文。
+## 快速开始
 
-命令行用 `--async`，MCP 用 `async: true`。两种入口共享任务和会话记录，所以在对话里发起的审查也能从终端查看。并行处理多个改动时，`--worktree` 会为每个任务创建独立的 Git 工作树，方便逐项检查。会话记录默认保存在 `~/.codex/state/codex-exec/`。
-
-## Install
-
-Use Python 3.9 or newer and a signed-in Codex CLI on PATH. From this checkout:
+准备 Python 3.9 或以上版本，确认 `codex` 在 PATH 中且已登录。在本仓库目录执行以下命令，把 `/path/to/project` 换成要使用插件的项目路径。
 
 ```sh
 uv tool install .
 agy-codex-register --project /path/to/project
 ```
 
-Restart Antigravity in the target project to load its project-local
-`codex-reviewer` plugin. For Claude Code, pass `--host claude` to the same
-registration command. The installer preserves custom server commands. You can
-also run `pip install .` in a virtual environment and use the CLI from there.
+在目标项目中重启 Antigravity，加载 `codex-reviewer` 插件。打开项目对话，试着发起一次审查。
 
-Use `agy-codex --help` for the CLI or `agy-codex-mcp` for standalone stdio.
-Antigravity registration uses `--receipt-only` and returns a result-file path.
-Claude registration returns the response inline. Both default to read-only
-execution. Set `CODEX_EXEC_STATE_DIR` to override the shared state directory.
-In review mode, the CLI looks for the first readable JSON object among
-`.agy-codex.json` and `.agents/agy-codex.json` in the target project,
-`$XDG_CONFIG_HOME/agy-codex/config.json` (default `~/.config/agy-codex/config.json`),
-then the project's `.tools/reviewer.json`. Override individual values with
-`AGY_CODEX_MODEL`, `AGY_CODEX_EFFORT_DEEP`, or `AGY_CODEX_EFFORT_REGULAR`.
-The corresponding `REVIEWER_*` variables also work.
+> 请让 Codex 在后台审查当前 Git diff，优先检查数据库迁移对现有调用方的影响。
 
-`agy-codex doctor` checks authentication with `codex login status`.
-Use `agy-codex gc --include-tasks --dry-run` to preview cleanup of project task
-files. GC preserves active job files and empty summary reservations whose jobs
-have not been confirmed finished.
+**查看进度**时用任务 ID（`jobId`）。审查完成后，Antigravity 默认收到状态、会话 ID（`threadId`）和报告路径（`summaryFile`）。**继续追问**“哪些调用方要一起改？”时，沿用会话 ID 即可。也可以让 Antigravity 只读报告中的相关段落，节省对话上下文。
 
-## MCP Tools & Asynchronous Execution
+<details>
+<summary>其他安装方式与宿主</summary>
 
-Deep reviews at `high` / `xhigh` effort or parallel split reviews can run 10–30+ minutes. The MCP server handles `tools/call` requests concurrently on worker threads and supports both synchronous calls and non-blocking async jobs:
+- 在 Python 虚拟环境中也可以用 `pip install .` 安装，再运行同一条注册命令。
+- 要在 Claude Code 中注册，给注册命令加上 `--host claude`。安装器会保留自定义的服务命令。
+- Antigravity 注册时使用 `--receipt-only` 返回回执，Claude Code 注册时默认直接返回回复内容。两个宿主的 MCP 调用均默认只读。
+- 单独启动 stdio 服务用 `agy-codex-mcp`，查看命令行帮助用 `agy-codex --help`。
 
-| Tool | Purpose |
-|---|---|
-| `codex` | Start a new Codex session (`sandbox: "read-only"` default; accepts `prompt`, `promptFile`, `model`, `config`, `sandbox`, `cwd`, `worktree`, `taskId`, `async`). Synchronous calls return `{status, threadId, summaryFile}` with `--receipt-only` and `{threadId, content}` otherwise; `async: true` returns `{jobId, status, threadId, summaryFile}` immediately. |
-| `codex-sessions` | List saved worker and MCP threads for the specified project or worktree (`cwd`, default current directory). Returns `threadId`, last recorded `taskId` and `updatedAt`, newest first (`limit` defaults to 20). |
-| `codex-reply` | Continue an existing thread by exact `threadId`, preserving saved `model`, `config`, `sandbox`, and worktree `cwd`. Supports `promptFile` and `async: true`. |
-| `codex-status` | Non-blocking check for one `jobId` (with dead-worker reconciliation) or list of recent async jobs when `jobId` is omitted. |
-| `codex-wait` | Wait up to `timeoutSeconds` (default `60`, max `600`) for one `jobId` or parallel `jobIds: [...]`. Returns `{status: "running", timedOut: true}` cleanly if still running so bounded waits never trigger hard MCP timeouts. |
-| `codex-cancel` | Terminate a running async `jobId` cleanly (`SIGTERM` → `SIGKILL`) and record `status: "cancelled"`. |
+</details>
 
-## Antigravity CLI Orchestration (`agy-codex`)
+## 终端用法
 
-On Antigravity, dispatching `agy-codex` via `run_command` (`WaitMsBeforeAsync: 500`, `NotificationTimeoutSeconds: 600`) keeps the main turn non-blocking and wakes the agent reactively when Codex finishes—with zero polling:
+CLI 和 MCP 共享任务与会话记录。在 Antigravity 发起的审查，也可以从终端查看。以下命令从目标 Git 仓库运行。
 
-```bash
-# 1. Reactive background review on Antigravity (recommended with WaitMsBeforeAsync: 500)
-agy-codex run \
-  --mode review --cwd /abs/path/to/project --task-id round1-audit \
-  --spec /abs/path/to/project/.codex-tasks/round1-audit-spec.md
+### 发起后台审查
 
-# 2. Detached daemon mode (--async) + non-blocking poll / batch wait / cancel
-agy-codex run \
-  --mode review --async --cwd /abs/path/to/project --task-id split-b \
-  --spec /abs/path/to/project/.codex-tasks/split-b-spec.md
-agy-codex poll --job-id <JOB_ID>
-agy-codex wait --job-id <JOB_A> --job-id <JOB_B> --timeout 300
-agy-codex cancel --job-id <JOB_ID>
-
-# 3. Exact-UUID follow-up & isolated parallel worktrees (--mode code --worktree)
-agy-codex sessions --cwd /abs/path/to/project
-agy-codex resume --thread-id <THREAD_ID> --spec <followup.md>
-agy-codex diff-worktree --thread-id <THREAD_ID>
-agy-codex apply-worktree --thread-id <THREAD_ID> --cleanup
+```sh
+agy-codex run --mode review --async --cwd . \
+  --task-id migration-review \
+  --prompt '审查当前 diff 中的数据库迁移，指出受影响的调用方。'
 ```
 
-After restarting Antigravity, select the intended thread from the project list. The `resume` command also accepts an exact native Codex session ID when its local rollout is available. The existing `reply` command remains an alias.
+较长的审查说明可以写入 UTF-8 Markdown 文件，用 `--spec 文件路径` 传入。查看进度时，把 `JOB_ID` 设为启动命令返回的 `job_id`。
 
-## Argument Mapping
+```sh
+agy-codex poll --list
+agy-codex poll --job-id "$JOB_ID"
+```
 
-| Argument | `codex exec` invocation |
-|---|---|
-| `prompt` / `promptFile` / `--spec` | Piped as UTF-8 on `stdin` (no shell quoting or argv length limits) |
-| `sandbox` (default `"read-only"`) | `--sandbox MODE` on `run`, `-c sandbox_mode="MODE"` on `resume` |
-| `model` | `-m MODEL` (defaults to `REVIEWER_MODEL` / `.tools/reviewer.json` in `review` mode) |
-| `config` `{"model_reasoning_effort": "xhigh"}` | `-c model_reasoning_effort="xhigh"` |
-| `cwd` | `--cd DIR` on `run`; subprocess `cwd` (`actual_cwd`) on `resume` |
-| `worktree: true` / `--worktree` | `--worktree` on `run`; resolves isolated worktree path from `~/.codex/sessions/` |
+批量等待用 `agy-codex wait --job-id "$JOB_A" --job-id "$JOB_B" --timeout 300`，取消单个任务用 `agy-codex cancel --job-id "$JOB_ID"`。
 
-Debugging: `CODEX_EXEC_DEBUG_LOG=/path/to/log` records MCP requests and exact `codex exec` invocations; `CODEX_BIN` overrides the `codex` binary path.
+### 找回会话并追问
 
-## Development
+重启 Antigravity 后，在项目会话列表中找到目标会话，把它的完整 UUID 赋给 `THREAD_ID`。
 
-Run `python3 -m unittest discover -s tests` from the checkout.
+```sh
+agy-codex sessions --cwd .
+agy-codex resume --thread-id "$THREAD_ID" --prompt '哪些调用方要一起改？'
+```
+
+`reply` 是 `resume` 的别名。本机保留了原生 Codex 会话记录时，也可以用该会话的完整 ID 续聊。
+
+### 在独立工作树中改代码
+
+并行处理多个改动时，每个任务都可以用 `--worktree` 创建独立的 Git 工作树。先在终端查看改动，再决定是否应用到原项目。
+
+```sh
+agy-codex run --mode code --worktree --cwd . --spec ./refactor.md
+```
+
+用这次代码任务返回的会话 ID 设置 `THREAD_ID`，然后查看差异。
+
+```sh
+agy-codex diff-worktree --thread-id "$THREAD_ID"
+```
+
+确认改动后运行 `agy-codex apply-worktree --thread-id "$THREAD_ID" --cleanup`，将改动应用到原项目并清理工作树。
+
+<details>
+<summary>在 Antigravity 中接收任务完成通知</summary>
+
+通过 Antigravity 的 `run_command` 运行前台审查，将 `WaitMsBeforeAsync` 设为 `500`、`NotificationTimeoutSeconds` 设为 `600`。主对话可以继续，任务结束时会收到通知。
+
+```sh
+agy-codex run --mode review --cwd /path/to/project \
+  --task-id round1-audit --spec /path/to/project/.codex-tasks/round1-audit-spec.md
+```
+
+</details>
+
+## MCP 工具
+
+服务可以并发处理 `tools/call`。深度或并行审查可能持续数十分钟，传入 `async: true` 可立即拿到 `jobId`，之后再查进度或等待结果。
+
+| 工具 | 用途 |
+| --- | --- |
+| `codex` | 发起任务。用 `prompt` 或 `promptFile` 给出说明，可指定 `cwd`、`taskId`、`model`、`config`、`sandbox` 和 `worktree`。 |
+| `codex-status` | 用 `jobId` 查进度，同时核对工作进程是否已退出。省略 ID 即可列出最近任务。 |
+| `codex-wait` | 等待单个 `jobId` 或一组 `jobIds`。默认等 60 秒，最多 600 秒。超时仍在运行时返回 `timedOut: true`。 |
+| `codex-cancel` | 用 `jobId` 终止后台任务，状态记为 `cancelled`。 |
+| `codex-sessions` | 按 `cwd` 查找项目或工作树的会话。默认列出最近 20 条，含 `threadId`、`taskId` 和 `updatedAt`。 |
+| `codex-reply` | 用完整 `threadId` 续聊，沿用模型、配置、沙箱和工作目录。支持 `promptFile` 与 `async: true`。 |
+
+同步调用在回执模式下返回 `{status, threadId, summaryFile}`，普通模式下返回 `{threadId, content}`。异步回执还包含 `jobId`，可用于管理任务。
+
+## 配置与排查
+
+`agy-codex doctor` 检查 Codex 安装、登录状态和本地存储。任务及会话记录默认在 `~/.codex/state/codex-exec/`，可用 `CODEX_EXEC_STATE_DIR` 更改位置。
+
+<details>
+<summary>审查模型与推理强度</summary>
+
+CLI 在 `review` 模式下按以下顺序读取第一个可解析的 JSON 对象。
+
+1. 项目目录的 `.agy-codex.json`
+2. 项目目录的 `.agents/agy-codex.json`
+3. `$XDG_CONFIG_HOME/agy-codex/config.json`，默认在 `~/.config/agy-codex/config.json`
+4. 项目目录的 `.tools/reviewer.json`
+
+`AGY_CODEX_MODEL`、`AGY_CODEX_EFFORT_DEEP` 和 `AGY_CODEX_EFFORT_REGULAR` 可逐项覆盖配置。也支持对应的 `REVIEWER_*` 环境变量。
+
+</details>
+
+<details>
+<summary>参数如何传给 codex exec</summary>
+
+| 插件参数 | Codex CLI 行为 |
+| --- | --- |
+| `prompt` / `promptFile` / `--spec` | 通过标准输入传递 UTF-8 文本，支持多行和长任务说明。 |
+| `sandbox` | 新会话用 `--sandbox MODE`，续聊用 `-c sandbox_mode="MODE"`。 |
+| `model` | 使用 `-m MODEL`。 |
+| `config` | 逐项传给 `-c`，例如 `-c model_reasoning_effort="xhigh"`。 |
+| `cwd` | 新会话使用 `--cd DIR`，续聊使用已保存的实际工作目录。 |
+| `worktree: true` / `--worktree` | 新会话使用 `--worktree`，并从本地 Codex 会话记录中找到工作树路径。 |
+
+</details>
+
+<details>
+<summary>诊断日志、清理与开发测试</summary>
+
+- 用 `CODEX_EXEC_DEBUG_LOG=/path/to/log` 记录 MCP 请求及实际执行的 Codex 命令。`CODEX_BIN` 可指定 Codex 可执行文件。
+- 用 `agy-codex gc --include-tasks --dry-run` 预览项目任务文件的清理范围。清理会保留活跃任务的文件，以及尚未确认结束的任务预留的空报告。
+- 在本仓库目录运行 `python3 -m unittest discover -s tests` 执行测试。
+
+</details>
