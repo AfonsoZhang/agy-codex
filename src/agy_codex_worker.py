@@ -286,28 +286,18 @@ def load_reviewer_defaults(cwd: Path, tier: str = "deep") -> Tuple[Optional[str]
     env_effort_key = "REVIEWER_EFFORT_REGULAR" if tier == "regular" else "REVIEWER_EFFORT_DEEP"
     env_effort = (os.environ.get(env_effort_key) or "").strip() or None
 
-    cfg_model: Optional[str] = None
-    cfg_effort: Optional[str] = None
-    candidates = [cwd / ".tools" / "reviewer.json"]
-    research_root = os.environ.get("RESEARCH_ROOT")
-    if research_root:
-        candidates.append(Path(research_root) / ".tools" / "reviewer.json")
+    try:
+        config = json.loads((cwd / ".tools" / "reviewer.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return env_model, env_effort
+    if not isinstance(config, dict):
+        return env_model, env_effort
 
-    for cand in candidates:
-        if cand.is_file():
-            try:
-                raw = json.loads(cand.read_text(encoding="utf-8"))
-                if isinstance(raw, dict):
-                    if isinstance(raw.get("model"), str) and raw["model"].strip():
-                        cfg_model = raw["model"].strip()
-                    ekey = "effort_regular" if tier == "regular" else "effort_deep"
-                    if isinstance(raw.get(ekey), str) and raw[ekey].strip() in VALID_EFFORTS:
-                        cfg_effort = raw[ekey].strip()
-                    break
-            except (OSError, ValueError):
-                continue
-
-    return env_model or cfg_model, env_effort or cfg_effort
+    model = config.get("model")
+    effort = config.get("effort_regular" if tier == "regular" else "effort_deep")
+    cfg_model = model.strip() if isinstance(model, str) else ""
+    cfg_effort = effort.strip() if isinstance(effort, str) else ""
+    return env_model or cfg_model or None, env_effort or (cfg_effort if cfg_effort in VALID_EFFORTS else None)
 
 
 def read_prompt_source(spec: Optional[str], prompt: Optional[str]) -> str:

@@ -150,6 +150,17 @@ class CodexWorkerCliTests(unittest.TestCase):
     def logged_calls(self):
         return [json.loads(line) for line in self.log_file.read_text(encoding='utf-8').splitlines()]
 
+    def test_review_ignores_another_projects_research_root(self):
+        settings = self.base / 'other' / '.tools' / 'reviewer.json'
+        settings.parent.mkdir(parents=True)
+        settings.write_text(json.dumps({'model': 'unrelated-model', 'effort_deep': 'low'}))
+        self.run_worker('run', '--mode', 'review', '--cwd', str(self.repo), '--prompt', 'Review',
+                        extra_env={'RESEARCH_ROOT': str(settings.parents[1]),
+                                   'REVIEWER_MODEL': '', 'REVIEWER_EFFORT_DEEP': ''})
+        argv = self.logged_calls()[0]['argv']
+        self.assertNotIn('unrelated-model', argv)
+        self.assertIn('model_reasoning_effort="xhigh"', argv)
+
     def test_review_picks_up_reviewer_json_and_exact_uuid_reply(self):
         tools_dir = self.repo / '.tools'
         tools_dir.mkdir()
