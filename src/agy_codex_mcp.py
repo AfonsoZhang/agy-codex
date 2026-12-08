@@ -27,6 +27,15 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+_SRC_DIR = str(Path(__file__).resolve().parent)
+if _SRC_DIR not in sys.path:
+    sys.path.insert(0, _SRC_DIR)
+
+import agy_codex_core as core
+from agy_codex_core import (
+    TASK_ID_RE, atomic_write_json as _atomic_write_json, config_flags, ensure_git_exclude,
+    parse_iso as _parse_iso, pid_alive as _pid_alive, reserve_summary, toml_value, utc_now as _utc_now,
+)
 from agy_codex_sessions import THREAD_ID_RE, project_sessions, session_cwd
 
 
@@ -43,7 +52,6 @@ DEBUG_LOG = os.environ.get("CODEX_EXEC_DEBUG_LOG", "")
 
 # IDs become state file names: reject anything that could escape state directories
 JOB_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
-TASK_ID_RE = re.compile(r"[^A-Za-z0-9._-]+")
 
 SANDBOX_MODES = ["read-only", "workspace-write", "danger-full-access"]
 DEFAULT_SANDBOX = "read-only"
@@ -60,19 +68,6 @@ def _threads_dir() -> Path:
 
 def _jobs_dir() -> Path:
     return STATE_DIR / "jobs"
-
-
-def _utc_now() -> str:
-    return dt.datetime.now(dt.timezone.utc).isoformat()
-
-
-def _parse_iso(ts: Optional[str]) -> Optional[float]:
-    if not ts:
-        return None
-    try:
-        return dt.datetime.fromisoformat(ts).timestamp()
-    except ValueError:
-        return None
 
 
 # ─── stdio framing ───────────────────────────────────────────────────────────
@@ -93,7 +88,7 @@ def debug_log(message: str) -> None:
 
 
 def send_message(message: Dict[str, Any]) -> None:
-    payload = json.dumps(message, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    payload = json.dumps(message, ensure_ascii=False, separators=(",", ":")).encode("utf-8", errors="backslashreplace")
     debug_log("SEND " + payload.decode("utf-8", errors="replace")[:2000])
     with _stdout_lock:
         sys.stdout.write(payload + b"\n")
@@ -115,15 +110,6 @@ def read_message() -> Optional[Dict[str, Any]]:
 
 
 # ─── atomic JSON helpers, thread memory & worktree session CWD ───────────────
-
-def _atomic_write_json(target: Path, data: Dict[str, Any]) -> None:
-    target.parent.mkdir(parents=True, exist_ok=True)
-    suffix = f".tmp.{os.getpid()}.{threading.get_ident()}"
-    tmp = target.parent / (target.name + suffix)
-    with tmp.open("w", encoding="utf-8") as fh:
-        json.dump(data, fh, indent=2, ensure_ascii=False)
-    tmp.replace(target)
-
 
 def thread_file(thread_id: str) -> Path:
     return _threads_dir() / (thread_id + ".json")
@@ -158,76 +144,11 @@ def remember_thread(thread_id: str, opts: Dict[str, Any]) -> None:
         pass
 
 
-def ensure_git_exclude(cwd: Path, entry: str = ".codex-tasks/") -> None:
-    try:
-        out = subprocess.check_output(
-            ["git", "-C", str(cwd), "rev-parse", "--git-common-dir"],
-            stderr=subprocess.DEVNULL,
-            text=True,
-        ).strip()
-        if not out:
-            return
-        git_common = Path(out)
-        if not git_common.is_absolute():
-            git_common = (cwd / git_common).resolve()
-        info_dir = git_common / "info"
-        info_dir.mkdir(parents=True, exist_ok=True)
-        exclude_file = info_dir / "exclude"
-        existing = exclude_file.read_text(encoding="utf-8") if exclude_file.exists() else ""
-        lines = {ln.strip() for ln in existing.splitlines()}
-        if entry not in lines and entry.rstrip("/") not in lines:
-            prefix = "" if (not existing or existing.endswith("\n")) else "\n"
-            with exclude_file.open("a", encoding="utf-8") as fh:
-                fh.write(f"{prefix}{entry}\n")
-    except (OSError, subprocess.SubprocessError):
-        pass
-
-
-def reserve_summary(tasks_dir: Path, task_id: str) -> Path:
-    path = tasks_dir / f"{task_id}-summary.md"
-    try:
-        path.touch(mode=0o600, exist_ok=False)
-    except FileExistsError:
-        path = tasks_dir / f"{task_id}-{uuid.uuid4().hex}-summary.md"
-        path.touch(mode=0o600, exist_ok=False)
-    return path
-
-
 def sanitize_task_id(raw: Optional[str], prefix: str = "mcp") -> str:
-    if raw:
-        cleaned = TASK_ID_RE.sub("-", str(raw).strip()).strip("-")
-        if cleaned:
-            return cleaned[:80]
-    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-    return f"{stamp}-{prefix}-{uuid.uuid4().hex[:6]}"
+    return core.sanitize_task_id(raw, prefix)
 
 
 # ─── argv & prompt construction ──────────────────────────────────────────────
-
-def toml_value(value: Any) -> str:
-    """Render a JSON value as the TOML literal `codex -c key=value` expects."""
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, (int, float)):
-        return repr(value)
-    if isinstance(value, str):
-        return json.dumps(value, ensure_ascii=False)
-    if isinstance(value, list):
-        return "[" + ", ".join(toml_value(v) for v in value) + "]"
-    raise ValueError(f"unsupported config value: {value!r}")
-
-
-def config_flags(config: Optional[Dict[str, Any]], prefix: str = "") -> List[str]:
-    """Flatten a config object into `-c dotted.key=value` pairs."""
-    flags: List[str] = []
-    for key, value in (config or {}).items():
-        dotted = f"{prefix}{key}"
-        if isinstance(value, dict):
-            flags.extend(config_flags(value, dotted + "."))
-        else:
-            flags.extend(["-c", f"{dotted}={toml_value(value)}"])
-    return flags
-
 
 def effective_sandbox(args: Dict[str, Any]) -> str:
     sandbox = str(args.get("sandbox") or DEFAULT_SANDBOX)
@@ -287,6 +208,17 @@ def build_argv(
         argv += ["-o", str(output_file)]
     if args.get("model"):
         argv += ["-m", str(args["model"])]
+    images = args.get("images", [])
+    if not isinstance(images, list) or not all(isinstance(img, str) for img in images):
+        raise ValueError("images must be an array of local image file paths")
+    for img in images:
+        try:
+            path = Path(img).expanduser().resolve()
+            if not path.is_file():
+                raise ValueError(f"Image file does not exist or is not a file: {path}")
+        except (OSError, RuntimeError) as exc:
+            raise ValueError(f"Invalid image path {img!r}: {exc}") from exc
+        argv += ["-i", str(path)]
     argv += config_flags(args.get("config"))
     argv.append("-")  # prompt comes on stdin: no argv length limit, no shell quoting
     return argv
@@ -294,57 +226,8 @@ def build_argv(
 
 # ─── process lifecycle helpers ───────────────────────────────────────────────
 
-def _pid_alive(pid: Optional[int]) -> bool:
-    if not isinstance(pid, int) or pid <= 0:
-        return False
-    try:
-        os.kill(pid, 0)
-        return True
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    except OSError:
-        return False
-
-
 def _terminate_process(proc: Optional[subprocess.Popen], pid: Optional[int] = None) -> None:
-    target_pid = proc.pid if proc is not None else pid
-    if not target_pid:
-        return
-    if os.name != "nt":
-        try:
-            os.killpg(os.getpgid(target_pid), signal.SIGTERM)
-        except OSError:
-            if proc is not None:
-                try:
-                    proc.terminate()
-                except OSError:
-                    pass
-    elif proc is not None:
-        try:
-            proc.terminate()
-        except OSError:
-            pass
-    if proc is not None:
-        try:
-            proc.wait(timeout=2.0)
-            return
-        except subprocess.TimeoutExpired:
-            pass
-        if os.name != "nt":
-            try:
-                os.killpg(os.getpgid(target_pid), signal.SIGKILL)
-            except OSError:
-                try:
-                    proc.kill()
-                except OSError:
-                    pass
-        else:
-            try:
-                proc.kill()
-            except OSError:
-                pass
+    core.terminate_process_tree(proc=proc, pid=pid)
 
 
 # ─── running one call (synchronous & shared event parser) ────────────────────
@@ -944,6 +827,8 @@ TOOLS = [
             "type": "object",
             "properties": {
                 "prompt": {"type": "string", "description": "The initial user prompt to start the Codex conversation."},
+                "images": {"type": "array", "items": {"type": "string"},
+                           "description": "Optional local image file paths (-i) to attach to the Codex turn."},
                 "promptFile": {"type": "string", "description": "Optional UTF-8 file path containing the prompt/spec."},
                 "model": {"type": "string", "description": "Optional override for the model name."},
                 "config": {
@@ -984,11 +869,40 @@ TOOLS = [
             "type": "object",
             "properties": {
                 "prompt": {"type": "string", "description": "The follow-up prompt to continue the Codex conversation."},
+                "images": {"type": "array", "items": {"type": "string"},
+                           "description": "Optional local image file paths (-i) to attach to the Codex turn."},
                 "promptFile": {"type": "string", "description": "Optional UTF-8 file path containing the follow-up prompt."},
                 "threadId": {"type": "string", "description": "Exact thread UUID returned by `codex`."},
                 "conversationId": {"type": "string", "description": "DEPRECATED: use threadId instead."},
                 "taskId": {"type": "string", "description": "Optional short slug for `.codex-tasks/<taskId>-summary.md`."},
                 "async": {"type": "boolean", "description": "Run follow-up asynchronously and return `jobId` immediately."},
+            },
+        },
+    },
+    {
+        "name": "codex-worktree",
+        "description": "Inspect, apply, or clean up an isolated Git worktree created by a Codex thread (`worktree: true`).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["diff", "apply", "clean"],
+                           "description": "Worktree operation to perform."},
+                "threadId": {"type": "string", "description": "Exact threadId of the worktree session."},
+                "stat": {"type": "boolean", "description": "Return `git diff --stat` summary instead of full patch (for action='diff')."},
+                "threeWay": {"type": "boolean", "description": "Use `git apply --3way` when applying changes (for action='apply')."},
+                "force": {"type": "boolean", "description": "Overwrite colliding untracked files in origin workspace (for action='apply')."},
+                "cleanup": {"type": "boolean", "description": "Remove the temporary worktree after a clean apply (for action='apply')."},
+            },
+            "required": ["action", "threadId"],
+        },
+    },
+    {
+        "name": "codex-doctor",
+        "description": "Check Codex CLI installation, `exec resume` support, authentication status, and state directory health.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "cwd": {"type": "string", "description": "Optional working directory to inspect."},
             },
         },
     },
@@ -1066,6 +980,41 @@ def handle_call(
     name = params.get("name")
     args = params.get("arguments") or {}
     progress_token = (params.get("_meta") or {}).get("progressToken")
+
+    if name == "codex-doctor":
+        cwd = args.get("cwd", ".")
+        if not isinstance(cwd, str):
+            return error_response(request_id, -32602, "cwd must be a directory path")
+        report = core.run_doctor_checks(CODEX_BIN, CODEX_HOME, STATE_DIR, Path(cwd))
+        return structured_response(request_id, report, is_error=not report["ok"])
+
+    if name == "codex-worktree":
+        thread_id = args.get("threadId")
+        if not isinstance(thread_id, str) or not THREAD_ID_RE.fullmatch(thread_id):
+            return error_response(request_id, -32602, "invalid threadId")
+        action = args.get("action")
+        if action not in ("diff", "apply", "clean"):
+            return error_response(request_id, -32602, "action must be diff, apply, or clean")
+        for flag in ("stat", "threeWay", "force", "cleanup"):
+            if flag in args and not isinstance(args[flag], bool):
+                return error_response(request_id, -32602, f"{flag} must be a boolean")
+        state = recall_thread(thread_id)
+        try:
+            if not state:
+                raise ValueError(f"Thread state not found: {thread_id}")
+            if not all(isinstance(state.get(key), str) and state[key] for key in ("cwd", "origin_cwd")):
+                raise ValueError("Thread is missing worktree or origin directory")
+            wt, origin = Path(state["cwd"]), Path(state["origin_cwd"])
+            if action == "diff":
+                result = core.diff_worktree(wt, origin, stat_only=args.get("stat", False))
+            elif action == "apply":
+                result = core.apply_worktree(wt, origin, three_way=args.get("threeWay", False),
+                                             force=args.get("force", False), cleanup=args.get("cleanup", False))
+            else:
+                result = core.clean_worktree(wt, origin)
+        except (OSError, RuntimeError, ValueError) as exc:
+            return structured_response(request_id, {"error": str(exc)}, is_error=True)
+        return structured_response(request_id, result)
 
     if name == "codex-sessions":
         try:
@@ -1226,7 +1175,7 @@ def handle_call(
     run_cwd = str(remembered.get("cwd") or os.getcwd())
     origin_cwd = str(remembered.get("origin_cwd") or run_cwd)
     sandbox = str(remembered.get("sandbox") or DEFAULT_SANDBOX)
-    remembered_with_defaults = dict(remembered, sandbox=sandbox)
+    remembered_with_defaults = dict(remembered, sandbox=sandbox, images=args.get("images", []))
     task_id, summary_file = _prepare_summary_file(Path(origin_cwd), args.get("taskId"), is_async)
     try:
         argv = build_argv(remembered_with_defaults, resume_thread=str(thread_id), output_file=summary_file)

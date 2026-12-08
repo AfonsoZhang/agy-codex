@@ -36,6 +36,16 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
+_SRC_DIR = str(Path(__file__).resolve().parent)
+if _SRC_DIR not in sys.path:
+    sys.path.insert(0, _SRC_DIR)
+
+import agy_codex_core as core
+from agy_codex_core import (
+    TASK_ID_RE, atomic_write_json as _atomic_write_json, config_flags, ensure_git_exclude,
+    parse_iso as _parse_iso, pid_alive as _pid_alive, reserve_summary, toml_value, utc_now as _utc_now,
+)
+from agy_codex_core import inside_worktree as _inside_worktree
 from agy_codex_register import _ensure_git_exclude
 from agy_codex_sessions import THREAD_ID_RE, project_sessions, session_cwd
 
@@ -47,7 +57,6 @@ STATE_DIR = Path(
 ).resolve()
 
 JOB_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
-TASK_ID_RE = re.compile(r"[^A-Za-z0-9._-]+")
 VALID_EFFORTS = ("low", "medium", "high", "xhigh", "max", "ultra")
 VALID_SANDBOXES = ("read-only", "workspace-write")
 
@@ -89,50 +98,6 @@ def _jobs_dir() -> Path:
     return STATE_DIR / "jobs"
 
 
-def _utc_now() -> str:
-    return dt.datetime.now(dt.timezone.utc).isoformat()
-
-
-def _parse_iso(ts: Optional[str]) -> Optional[float]:
-    if not ts:
-        return None
-    try:
-        return dt.datetime.fromisoformat(ts).timestamp()
-    except ValueError:
-        return None
-
-
-def _atomic_write_json(target: Path, data: Dict[str, Any]) -> None:
-    target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.parent / f"{target.name}.tmp.{os.getpid()}.{threading.get_ident()}"
-    with tmp.open("w", encoding="utf-8") as fh:
-        json.dump(data, fh, indent=2, ensure_ascii=False)
-    tmp.replace(target)
-
-
-def toml_value(value: Any) -> str:
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, (int, float)):
-        return repr(value)
-    if isinstance(value, str):
-        return json.dumps(value, ensure_ascii=False)
-    if isinstance(value, list):
-        return "[" + ", ".join(toml_value(v) for v in value) + "]"
-    raise ValueError(f"unsupported config value: {value!r}")
-
-
-def config_flags(config: Optional[Dict[str, Any]], prefix: str = "") -> List[str]:
-    flags: List[str] = []
-    for key, value in (config or {}).items():
-        dotted = f"{prefix}{key}"
-        if isinstance(value, dict):
-            flags.extend(config_flags(value, dotted + "."))
-        else:
-            flags.extend(["-c", f"{dotted}={toml_value(value)}"])
-    return flags
-
-
 def thread_file(thread_id: str) -> Path:
     return _threads_dir() / f"{thread_id}.json"
 
@@ -168,54 +133,8 @@ def recall_thread(thread_id: str) -> Dict[str, Any]:
     raise SystemExit(f"ERROR: thread state not found for {thread_id} in {_threads_dir()}")
 
 
-def _pid_alive(pid: Optional[int]) -> bool:
-    if not isinstance(pid, int) or pid <= 0:
-        return False
-    try:
-        os.kill(pid, 0)
-        return True
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    except OSError:
-        return False
-
-
 def _terminate_pid(pid: Optional[int]) -> None:
-    if not isinstance(pid, int) or pid <= 0 or pid == os.getpid():
-        return
-    if os.name != "nt":
-        try:
-            os.killpg(os.getpgid(pid), signal.SIGTERM)
-        except OSError:
-            try:
-                os.kill(pid, signal.SIGTERM)
-            except OSError:
-                return
-    else:
-        try:
-            os.kill(pid, signal.SIGTERM)
-        except OSError:
-            return
-    deadline = time.monotonic() + 2.0
-    while time.monotonic() < deadline:
-        if not _pid_alive(pid):
-            return
-        time.sleep(0.05)
-    if os.name != "nt":
-        try:
-            os.killpg(os.getpgid(pid), signal.SIGKILL)
-        except OSError:
-            try:
-                os.kill(pid, signal.SIGKILL)
-            except OSError:
-                pass
-    else:
-        try:
-            os.kill(pid, signal.SIGKILL)
-        except OSError:
-            pass
+    core.terminate_process_tree(pid=pid)
 
 
 def save_job(job_id: str, data: Dict[str, Any]) -> Dict[str, Any]:
@@ -267,13 +186,6 @@ def list_jobs(limit: int = 20) -> List[Dict[str, Any]]:
         if rec is not None:
             out.append(rec)
     return out
-
-
-def ensure_git_exclude(cwd: Path, entry: str = ".codex-tasks/") -> None:
-    try:
-        _ensure_git_exclude(cwd, entry)
-    except OSError:
-        pass
 
 
 def load_reviewer_defaults(cwd: Path, tier: str = "deep") -> Tuple[Optional[str], Optional[str]]:
@@ -342,23 +254,8 @@ def job_prompt(args: argparse.Namespace, sandbox: str, profile: str) -> str:
     return prompt.rstrip() + guardrail
 
 
-def reserve_summary(tasks_dir: Path, task_id: str) -> Path:
-    path = tasks_dir / f"{task_id}-summary.md"
-    try:
-        path.touch(mode=0o600, exist_ok=False)
-    except FileExistsError:
-        path = tasks_dir / f"{task_id}-{uuid.uuid4().hex}-summary.md"
-        path.touch(mode=0o600, exist_ok=False)
-    return path
-
-
 def sanitize_task_id(raw: Optional[str], prefix: str) -> str:
-    if raw:
-        cleaned = TASK_ID_RE.sub("-", raw.strip()).strip("-")
-        if cleaned:
-            return cleaned[:80]
-    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-    return f"{stamp}-{prefix}-{os.getpid()}"
+    return core.sanitize_task_id(raw, prefix, suffix=str(os.getpid()))
 
 
 def format_tokens(usage: Optional[Dict[str, Any]]) -> str:
@@ -975,102 +872,57 @@ def cmd_cancel(args: argparse.Namespace) -> int:
 
 
 def list_untracked(repo: Path) -> List[str]:
-    out = subprocess.check_output(
-        ["git", "-C", str(repo), "ls-files", "-z", "--others", "--exclude-standard"],
-        stderr=subprocess.DEVNULL,
-    )
-    rels = [p.decode("utf-8", errors="surrogateescape") for p in out.split(b"\0") if p]
-    return [r for r in rels if not r.startswith(".codex-tasks/") and r != ".codex-tasks"]
+    return core.list_untracked(repo)
+
+
+def _worktree_paths(thread_id: str) -> Tuple[Path, Path]:
+    state = recall_thread(thread_id.strip())
+    if not state.get("cwd") or not state.get("origin_cwd"):
+        raise SystemExit("ERROR: thread is missing worktree or origin directory")
+    return Path(state["cwd"]), Path(state["origin_cwd"])
 
 
 def cmd_diff_worktree(args: argparse.Namespace) -> int:
-    remembered = recall_thread(args.thread_id.strip())
-    wt = Path(remembered.get("cwd") or "")
-    if not wt.is_dir():
-        raise SystemExit(f"ERROR: worktree directory missing: {wt}")
+    wt, origin = _worktree_paths(args.thread_id)
+    try:
+        result = core.diff_worktree(wt, origin, stat_only=args.stat)
+    except (ValueError, RuntimeError, OSError) as exc:
+        raise SystemExit(f"ERROR: {exc}") from exc
     print(f"=== WORKTREE STATUS ({wt}) ===")
     subprocess.run(["git", "-C", str(wt), "status", "--short"], check=False)
-    untracked = list_untracked(wt)
-    if untracked:
+    if result["untracked"]:
         print("=== UNTRACKED NEW FILES ===")
-        for u in untracked:
-            print(f"  + {u}")
+        for rel in result["untracked"]:
+            print(f"  + {rel}")
     print("=== TRACKED GIT DIFF ===")
-    diff_cmd = ["git", "-C", str(wt), "diff", "HEAD"]
-    if args.stat:
-        diff_cmd.append("--stat")
-    subprocess.run(diff_cmd, check=False)
+    print(result["diff"], end="")
     return 0
 
 
 def cmd_apply_worktree(args: argparse.Namespace) -> int:
-    tid = args.thread_id.strip()
-    remembered = recall_thread(tid)
-    wt = Path(remembered.get("cwd") or "").resolve()
-    origin = Path(remembered.get("origin_cwd") or "").resolve()
-    if not wt.is_dir() or not origin.is_dir():
-        raise SystemExit(f"ERROR: invalid paths wt={wt} origin={origin}")
-    if wt == origin:
-        raise SystemExit("ERROR: thread did not run in a separate worktree; edits are already in origin_cwd")
-
-    patch = subprocess.check_output(["git", "-C", str(wt), "diff", "--binary", "HEAD"])
-    untracked = list_untracked(wt)
-
-    if not patch and not untracked:
+    wt, origin = _worktree_paths(args.thread_id)
+    try:
+        result = core.apply_worktree(wt, origin, three_way=args.three_way, force=args.force, cleanup=args.cleanup)
+    except (ValueError, RuntimeError, OSError) as exc:
+        raise SystemExit(f"ERROR: {exc}") from exc
+    if result["applied"]:
+        print(f"Applied worktree changes from {wt} -> {origin} (untracked copied: {len(result['untracked'])})")
+    else:
         print("No tracked changes or untracked files found in worktree.")
-        if args.cleanup:
-            subprocess.run(["git", "-C", str(origin), "worktree", "remove", "--force", str(wt)], check=True)
-            print(f"Removed empty worktree: {wt}")
-        return 0
-
-    if not args.force:
-        collisions = [u for u in untracked if (origin / u).exists()]
-        if collisions:
-            raise SystemExit(
-                f"ERROR: untracked worktree files already exist in {origin}: {collisions}. "
-                "Resolve manually or pass --force to overwrite."
-            )
-
-    if patch:
-        apply_check = ["git", "-C", str(origin), "apply", "--check"]
-        if args.three_way:
-            apply_check.append("--3way")
-        res = subprocess.run(apply_check, input=patch, capture_output=True)
-        if res.returncode != 0:
-            err = res.stderr.decode("utf-8", errors="replace").strip()
-            raise SystemExit(
-                f"ERROR: patch does not apply cleanly to {origin} (try --three-way or inspect conflicts):\n{err}"
-            )
-
-        apply_cmd = ["git", "-C", str(origin), "apply"]
-        if args.three_way:
-            apply_cmd.append("--3way")
-        subprocess.run(apply_cmd, input=patch, check=True)
-
-    for rel in untracked:
-        src = wt / rel
-        dst = origin / rel
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, dst)
-
-    print(f"Applied worktree changes from {wt} -> {origin} (untracked copied: {len(untracked)})")
-    if args.cleanup:
-        subprocess.run(["git", "-C", str(origin), "worktree", "remove", "--force", str(wt)], check=True)
+    if result["cleaned"]:
         print(f"Cleaned up worktree: {wt}")
     return 0
 
 
 def cmd_clean_worktree(args: argparse.Namespace) -> int:
-    remembered = recall_thread(args.thread_id.strip())
-    wt = Path(remembered.get("cwd") or "").resolve()
-    origin = Path(remembered.get("origin_cwd") or "").resolve()
-    if wt == origin:
-        raise SystemExit("ERROR: thread cwd equals origin_cwd; refusing to remove main workspace")
-    if wt.exists():
-        subprocess.run(["git", "-C", str(origin), "worktree", "remove", "--force", str(wt)], check=True)
+    wt, origin = _worktree_paths(args.thread_id)
+    try:
+        result = core.clean_worktree(wt, origin)
+    except (ValueError, RuntimeError, OSError) as exc:
+        raise SystemExit(f"ERROR: {exc}") from exc
+    if result["removed"]:
         print(f"Removed worktree: {wt}")
     else:
-        subprocess.run(["git", "-C", str(origin), "worktree", "prune"], check=False)
         print(f"Worktree already absent; pruned stale metadata: {wt}")
     return 0
 
@@ -1090,73 +942,14 @@ def cmd_sessions(args: argparse.Namespace) -> int:
     return 0
 
 
-def _inside_worktree(cwd: Path) -> bool:
-    try:
-        return subprocess.check_output(
-            ["git", "-C", str(cwd), "rev-parse", "--is-inside-work-tree"],
-            stderr=subprocess.DEVNULL,
-        ).strip() == b"true"
-    except (OSError, subprocess.SubprocessError):
-        return False
-
-
 def cmd_doctor(args: argparse.Namespace) -> int:
-    binary = shutil.which(CODEX_BIN)
-
-    def probe(*arguments: str, version: bool = False) -> Dict[str, Any]:
-        if not binary:
-            return {"ok": False, "detail": "Codex executable unavailable"}
-        try:
-            result = subprocess.run(
-                [binary, *arguments], stdin=subprocess.DEVNULL, timeout=5,
-                stdout=subprocess.PIPE if version else subprocess.DEVNULL,
-                stderr=subprocess.STDOUT if version else subprocess.DEVNULL,
-                text=True, errors="replace",
-            )
-        except subprocess.TimeoutExpired:
-            return {"ok": False, "detail": "Timed out after 5 seconds"}
-        except OSError as exc:
-            return {"ok": False, "detail": str(exc)}
-        if result.returncode:
-            return {"ok": False, "detail": f"Exited with status {result.returncode}"}
-        return {"ok": True, "detail": result.stdout.strip() if version else "Supported"}
-
-    checks = {
-        "codex_bin": probe("--version", version=True),
-        "resume_support": probe("exec", "resume", "--help"),
-    }
-    auth = probe("login", "status")
-    if auth["ok"]:
-        auth["detail"] = "Codex reports a logged-in session"
-    elif os.environ.get("OPENAI_API_KEY", "").strip():
-        auth = {"ok": True, "detail": "OPENAI_API_KEY is set"}
-    else:
-        try:
-            if (CODEX_HOME / "auth.json").is_file():
-                auth = {"ok": True, "detail": "Codex auth.json is present"}
-        except OSError as exc:
-            auth = {"ok": False, "detail": str(exc)}
-    checks["auth"] = auth
-
-    try:
-        for directory in (_jobs_dir(), _threads_dir()):
-            directory.mkdir(parents=True, exist_ok=True)
-            with tempfile.NamedTemporaryFile(dir=directory) as handle:
-                handle.write(b"ok")
-        checks["state_dir"] = {"ok": True, "detail": f"Jobs and threads writable in {STATE_DIR}"}
-    except OSError as exc:
-        checks["state_dir"] = {"ok": False, "detail": str(exc)}
-
-    inside = _inside_worktree(args.cwd.expanduser())
-    detail = "Inside a Git worktree" if inside else "Outside a Git worktree (using --skip-git-repo-check)"
-    checks["git_repo"] = {"ok": True, "detail": detail}
-    ok = all(check["ok"] for check in checks.values())
+    report = core.run_doctor_checks(CODEX_BIN, CODEX_HOME, STATE_DIR, args.cwd)
     if args.json:
-        print(json.dumps({"ok": ok, "checks": checks}))
+        print(json.dumps(report))
     else:
-        for name, check in checks.items():
+        for name, check in report["checks"].items():
             print(f"{name}: {'OK' if check['ok'] else 'FAIL'} - {check['detail']}")
-    return 0 if ok else 1
+    return 0 if report["ok"] else 1
 
 
 def _nonnegative_days(value: str) -> float:
