@@ -11,6 +11,11 @@ Codex reviews the patch and writes its findings to a file. Use the job ID to
 check progress, then use the Codex thread ID to ask “Which callers would this
 break?” with the review still in context.
 
+To save input tokens in the host conversation, the plugin sends Antigravity
+a short completion receipt by default. It contains the status, Codex thread ID,
+and path to the full review. If you only need the finding about one caller,
+Antigravity can read that passage. The rest of the review stays on disk.
+
 Use `--async` on the CLI or `async: true` via MCP. Both share job and thread
 records, so you can start a review in chat and check it from your terminal.
 For parallel coding tasks, `--worktree` gives each task its own Git worktree
