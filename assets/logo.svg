@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>Codex Bridge terminal prompt and receipt checkmark</title>
+  <rect x="24" y="24" width="208" height="208" rx="44" fill="#0F172A" stroke="#38BDF8" stroke-width="4"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M62 83l30 26-30 26m39 0h29" stroke="#F8FAFC" stroke-width="12"/>
+    <path d="M148 147l17 17 34-40" stroke="#38BDF8" stroke-width="13"/>
+  </g>
+</svg>
