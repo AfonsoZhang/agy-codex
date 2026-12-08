@@ -1,42 +1,176 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="204" viewBox="0 0 960 204" role="img" aria-labelledby="title desc">
-  <title id="title">agy-codex · Codex Bridge</title>
-  <desc id="desc">Antigravity sends a task to Codex and receives a review receipt.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-labelledby="title desc">
+  <title id="title">agy-codex · Antigravity + OpenAI Codex Bridge</title>
+  <desc id="desc">Deep-ocean teal banner showing Antigravity dispatching tasks to OpenAI Codex and receiving compact verification receipts.</desc>
   <defs>
-    <linearGradient id="ground" x2="1" y2=".75" gradientUnits="objectBoundingBox">
-      <stop stop-color="#13313f"/><stop offset="1" stop-color="#214b58"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#091c26"/>
+      <stop offset="52%" stop-color="#123240"/>
+      <stop offset="100%" stop-color="#194a57"/>
     </linearGradient>
-    <pattern id="grid" width="60" height="34.64" patternUnits="userSpaceOnUse">
-      <path d="M0 0 60 34.64M0 34.64 60 0" fill="none" stroke="#b9e8df" stroke-width=".65"/>
+    <radialGradient id="glowCodex" cx="985" cy="108" r="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6fe7d2" stop-opacity="0.26"/>
+      <stop offset="55%" stop-color="#237a80" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#123240" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowAgy" cx="690" cy="215" r="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#76bae6" stop-opacity="0.22"/>
+      <stop offset="65%" stop-color="#2b5f7a" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#091c26" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="isoGrid" width="56" height="32.33" patternUnits="userSpaceOnUse">
+      <path d="M0 0 56 32.33M0 32.33 56 0" fill="none" stroke="#9fe3d5" stroke-width="0.65"/>
     </pattern>
-    <linearGradient id="grid-fade">
-      <stop offset=".37" stop-color="black"/><stop offset=".8" stop-color="white"/>
+    <linearGradient id="gridMaskGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="28%" stop-color="#000000"/>
+      <stop offset="72%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#cccccc"/>
     </linearGradient>
-    <mask id="fade"><rect width="960" height="204" fill="url(#grid-fade)"/></mask>
-    <clipPath id="frame"><rect width="960" height="204" rx="16"/></clipPath>
+    <mask id="gridMask">
+      <rect width="1200" height="300" fill="url(#gridMaskGrad)"/>
+    </mask>
+    <linearGradient id="outerRim" x1="0" y1="0" x2="1200" y2="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7ee8d6" stop-opacity="0.45"/>
+      <stop offset="50%" stop-color="#35707d" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#7cbbe3" stop-opacity="0.48"/>
+    </linearGradient>
+    <linearGradient id="wordGrad" x1="0" y1="78" x2="0" y2="152" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#d4f0ec"/>
+    </linearGradient>
+    <linearGradient id="traceOut" x1="760" y1="176" x2="935" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7cbbe3"/>
+      <stop offset="55%" stop-color="#7de8d6"/>
+      <stop offset="100%" stop-color="#a8f5e6"/>
+    </linearGradient>
+    <linearGradient id="traceIn" x1="948" y1="114" x2="774" y2="196" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8be6d5"/>
+      <stop offset="100%" stop-color="#6eb4e2"/>
+    </linearGradient>
+    <linearGradient id="agyTop" x1="600" y1="154" x2="778" y2="238" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ebf5fc"/>
+      <stop offset="100%" stop-color="#c2dff2"/>
+    </linearGradient>
+    <linearGradient id="codexTop" x1="900" y1="68" x2="1084" y2="152" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#effcf8"/>
+      <stop offset="100%" stop-color="#c5eee3"/>
+    </linearGradient>
+    <clipPath id="frameClip">
+      <rect width="1200" height="300" rx="20"/>
+    </clipPath>
   </defs>
-  <g clip-path="url(#frame)">
-    <rect width="960" height="204" fill="url(#ground)"/>
-    <rect width="960" height="204" fill="url(#grid)" mask="url(#fade)" opacity=".18"/>
-    <g font-family="Arial, Helvetica, sans-serif" fill="#edf8f5">
-      <text x="42" y="109" font-size="72" letter-spacing="-3.5" font-weight="bold">agy-codex</text>
-      <text x="46" y="151" font-size="30" fill="#b8d8d7">Antigravity + Codex</text>
+
+  <g clip-path="url(#frameClip)">
+    <!-- Base canvas + ambient glows + fading isometric engineering grid -->
+    <rect width="1200" height="300" fill="url(#bg)"/>
+    <rect width="1200" height="300" fill="url(#glowCodex)"/>
+    <rect width="1200" height="300" fill="url(#glowAgy)"/>
+    <rect width="1200" height="300" fill="url(#isoGrid)" mask="url(#gridMask)" opacity="0.16"/>
+
+    <!-- Subtle decorative top highlight hairline -->
+    <line x1="28" y1="1.5" x2="1172" y2="1.5" stroke="#9fe3d5" stroke-opacity="0.22" stroke-width="1"/>
+
+    <!-- LEFT CONTENT ZONE -->
+    <!-- Eyebrow status pill -->
+    <g transform="translate(56, 44)">
+      <rect width="308" height="30" rx="15" fill="#102b38" fill-opacity="0.88" stroke="#367a84" stroke-width="1"/>
+      <circle cx="18" cy="15" r="4.5" fill="#6fe7d2"/>
+      <circle cx="18" cy="15" r="8" fill="#6fe7d2" opacity="0.22"/>
+      <text x="33" y="19.5" font-family="'SFMono-Regular', ui-monospace, 'Cascadia Mono', Consolas, monospace" font-size="11.5" font-weight="600" letter-spacing="1" fill="#a8dfd8">CLI + ANTIGRAVITY PLUGIN · v2.0</text>
     </g>
-    <!-- The outgoing and returning traces link the two terminal tiles. -->
+
+    <!-- Main wordmark & subtitle -->
+    <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif">
+      <text x="54" y="148" font-size="72" font-weight="800" letter-spacing="-2.6" fill="url(#wordGrad)">agy<tspan fill="#6fe7d2">-</tspan>codex</text>
+      <text x="58" y="188" font-size="22" font-weight="500" letter-spacing="0.2" fill="#a6cfd2">Antigravity  ↔  OpenAI Codex Bridge</text>
+    </g>
+
+    <!-- Three compact engineering feature chips -->
+    <g transform="translate(56, 218)" font-family="'SFMono-Regular', ui-monospace, 'Cascadia Mono', Consolas, monospace" font-size="12" font-weight="600">
+      <!-- Chip 1: Async Receipts -->
+      <rect x="0" y="0" width="156" height="34" rx="9" fill="#0f2835" fill-opacity="0.9" stroke="#2c6672" stroke-width="1"/>
+      <path d="M18 11 L13 18 H18 L16 24 L23 16 H18 Z" fill="#6fe7d2"/>
+      <text x="32" y="21.5" fill="#d9f2ee">Async Receipts</text>
+
+      <!-- Chip 2: Read-Only Audit -->
+      <rect x="168" y="0" width="168" height="34" rx="9" fill="#0f2835" fill-opacity="0.9" stroke="#2c6672" stroke-width="1"/>
+      <rect x="182" y="15.5" width="10" height="8" rx="2" fill="none" stroke="#7cbbe3" stroke-width="1.7"/>
+      <path d="M184.5 15.5 V13.2 A2.5 2.5 0 0 1 189.5 13.2 V15.5" fill="none" stroke="#7cbbe3" stroke-width="1.7"/>
+      <text x="202" y="21.5" fill="#d9f2ee">Read-Only Audit</text>
+
+      <!-- Chip 3: Git Worktrees -->
+      <rect x="348" y="0" width="154" height="34" rx="9" fill="#0f2835" fill-opacity="0.9" stroke="#2c6672" stroke-width="1"/>
+      <circle cx="364" cy="12" r="2.2" fill="#6fe7d2"/>
+      <circle cx="364" cy="22" r="2.2" fill="#6fe7d2"/>
+      <circle cx="372" cy="14" r="2.2" fill="#7cbbe3"/>
+      <path d="M364 14.2 V19.8 M364 19.5 C364 16.5 372 17.5 372 16.2" fill="none" stroke="#9fe3d5" stroke-width="1.5"/>
+      <text x="383" y="21.5" fill="#d9f2ee">Git Worktrees</text>
+    </g>
+
+    <!-- RIGHT ILLUSTRATION ZONE: Isometric Bridge -->
+    <!-- Soft shadows under isometric platforms -->
+    <ellipse cx="690" cy="240" rx="84" ry="22" fill="#041118" opacity="0.45"/>
+    <ellipse cx="1012" cy="196" rx="76" ry="20" fill="#041118" opacity="0.34"/>
+    <ellipse cx="992" cy="154" rx="84" ry="22" fill="#041118" opacity="0.46"/>
+
+    <!-- Subtle ghosted worktree echo slab under Codex -->
+    <g opacity="0.48" stroke-linejoin="round">
+      <path d="M926 164 L1012 116 L1098 164 L1012 212 Z" fill="#1b4d5a" stroke="#5cc9b8" stroke-width="1.2" stroke-dasharray="4 4"/>
+      <text x="1038" y="212" font-family="'SFMono-Regular', ui-monospace, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.8" fill="#8ad8cb">--worktree</text>
+    </g>
+
+    <!-- Bidirectional routed signal traces -->
     <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-      <path d="m575 120 68-39q5-3 10 0l37 21q5 3 10 0l77-44" stroke="#9fe3d5" stroke-width="5"/>
-      <path d="m587 133 58-33q5-3 10 0l37 21q5 3 10 0l82-47" stroke="#83aed2" stroke-width="5"/>
-      <path d="m671 88 7 7-12-2" stroke="#9fe3d5" stroke-width="3.5"/>
-      <path d="m676 119-7-7 12 2" stroke="#83aed2" stroke-width="3.5"/>
+      <!-- Outgoing dispatch glow & line -->
+      <path d="M766 176 L836 136 Q843 132 850 136 L868 146 Q875 150 882 146 L944 111" stroke="#6fe7d2" stroke-width="9" opacity="0.16"/>
+      <path d="M766 176 L836 136 Q843 132 850 136 L868 146 Q875 150 882 146 L944 111" stroke="url(#traceOut)" stroke-width="4.2"/>
+      <!-- Outgoing arrow head -->
+      <path d="M895 130 L908 131 L900 142" stroke="#9ef4e4" stroke-width="3.2"/>
+
+      <!-- Returning receipt glow & line -->
+      <path d="M956 127 L892 163 Q885 167 878 163 L860 153 Q853 149 846 153 L780 191" stroke="#76bae6" stroke-width="9" opacity="0.16"/>
+      <path d="M956 127 L892 163 Q885 167 878 163 L860 153 Q853 149 846 153 L780 191" stroke="url(#traceIn)" stroke-width="4.2"/>
+      <!-- Returning arrow head -->
+      <path d="M826 173 L813 172 L821 161" stroke="#96ccf0" stroke-width="3.2"/>
     </g>
+
+    <!-- Signal pulse dots & tiny route labels -->
+    <circle cx="843" cy="134" r="4" fill="#a8f5e6"/>
+    <circle cx="885" cy="165" r="4" fill="#8ecaf0"/>
+    <text x="804" y="122" font-family="'SFMono-Regular', ui-monospace, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.6" fill="#9fe3d5">DISPATCH</text>
+    <text x="844" y="190" font-family="'SFMono-Regular', ui-monospace, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.6" fill="#90c5e8">RECEIPT</text>
+
+    <!-- NODE 1: Antigravity isometric platform (left-front) -->
     <g stroke-linejoin="round">
-      <path d="m482 124 79-45 80 46v18l-80 46-79-46Z" fill="#365c71"/>
-      <path d="m482 124 79-45 80 46-80 46Z" fill="#c7dcec"/>
-      <path d="m525 118 30-1-2 18m14 0 20-12" fill="none" stroke="#163846" stroke-width="7" stroke-linecap="round"/>
-      <path d="m575 172 40-23" fill="none" stroke="#83aed2" stroke-width="4" stroke-linecap="round"/>
-      <path d="m734 67 79-46 80 46v19l-80 46-79-46Z" fill="#3e7279"/>
-      <path d="m734 67 79-46 80 46-80 46Z" fill="#d3f1e7"/>
-      <path d="m782 69 18 10 42-31" fill="none" stroke="#226b71" stroke-width="8" stroke-linecap="round"/>
-      <path d="m828 115 40-23" fill="none" stroke="#9fe3d5" stroke-width="4" stroke-linecap="round"/>
+      <g transform="translate(0, -6)">
+        <path d="M598 188 L690 240 L690 260 L598 208 Z" fill="#23485c"/>
+        <path d="M690 240 L782 188 L782 208 L690 260 Z" fill="#32637a"/>
+        <path d="M598 188 L690 136 L782 188 L690 240 Z" fill="url(#agyTop)" stroke="#ffffff" stroke-opacity="0.72" stroke-width="1.3"/>
+        <!-- Terminal prompt >_ on Antigravity tile -->
+        <path d="M652 181 L686 180 L683 200" fill="none" stroke="#123240" stroke-width="7.5" stroke-linecap="round"/>
+        <path d="M696 200 L720 186" fill="none" stroke="#2c6d85" stroke-width="7" stroke-linecap="round"/>
+        <!-- Accent edge bar -->
+        <path d="M708 240 L762 209" fill="none" stroke="#7cbbe3" stroke-width="4.5" stroke-linecap="round"/>
+      </g>
+      <!-- Node pill label centered under platform -->
+      <rect x="630" y="262" width="120" height="22" rx="11" fill="#0e2734" fill-opacity="0.94" stroke="#3c738c" stroke-width="1"/>
+      <text x="690" y="276.5" text-anchor="middle" font-family="'SFMono-Regular', ui-monospace, Consolas, monospace" font-size="10.5" font-weight="700" letter-spacing="1" fill="#b9def5">ANTIGRAVITY</text>
+    </g>
+
+    <!-- NODE 2: Codex isometric platform (right-back) -->
+    <g stroke-linejoin="round">
+      <path d="M900 100 L992 152 L992 172 L900 120 Z" fill="#27565f"/>
+      <path d="M992 152 L1084 100 L1084 120 L992 172 Z" fill="#347278"/>
+      <path d="M900 100 L992 48 L1084 100 L992 152 Z" fill="url(#codexTop)" stroke="#ffffff" stroke-opacity="0.78" stroke-width="1.3"/>
+      <!-- Verified receipt check on Codex tile -->
+      <path d="M954 101 L975 113 L1026 78" fill="none" stroke="#18686d" stroke-width="8.5" stroke-linecap="round"/>
+      <!-- Accent edge bar -->
+      <path d="M1010 152 L1064 121" fill="none" stroke="#7ee8d6" stroke-width="4.5" stroke-linecap="round"/>
+      <!-- Node pill label -->
+      <rect x="944" y="20" width="96" height="22" rx="11" fill="#0e2b36" fill-opacity="0.92" stroke="#3a8584" stroke-width="1"/>
+      <text x="992" y="35" text-anchor="middle" font-family="'SFMono-Regular', ui-monospace, Consolas, monospace" font-size="10.5" font-weight="700" letter-spacing="1.2" fill="#a8f0e2">CODEX</text>
     </g>
   </g>
+
+  <!-- Crisp outer border -->
+  <rect x="0.75" y="0.75" width="1198.5" height="298.5" rx="19.25" fill="none" stroke="url(#outerRim)" stroke-width="1.5"/>
 </svg>

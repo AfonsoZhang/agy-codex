@@ -1,11 +1,76 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title">
-  <title id="title">Codex Bridge — terminal prompt and review receipt</title>
-  <rect x="8" y="8" width="240" height="240" rx="54" fill="#163846"/>
-  <g stroke-linejoin="round">
-    <path d="M35 116 123 65q5-3 10 0l87 50v23l-87 51q-5 3-10 0l-88-51Z" fill="#376079"/>
-    <path d="m35 116 88-51q5-3 10 0l87 50-88 51q-5 3-10 0Z" fill="#edf8f5"/>
-    <path d="m77 111 27-1-1 16" fill="none" stroke="#163846" stroke-width="10" stroke-linecap="round"/>
-    <path d="m123 125 4 11 47-28" fill="none" stroke="#226b71" stroke-width="10" stroke-linecap="round"/>
-    <path d="m135 178 62-36" fill="none" stroke="#9fe3d5" stroke-width="6" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">Codex Bridge — agy-codex icon</title>
+  <desc id="desc">Isometric deep-ocean teal tile combining a terminal prompt chevron and verified review receipt checkmark.</desc>
+  <defs>
+    <linearGradient id="bg" x1="16" y1="12" x2="240" y2="244" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0d2532"/>
+      <stop offset="55%" stop-color="#143948"/>
+      <stop offset="100%" stop-color="#1e5460"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="182" cy="64" r="140" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7cead6" stop-opacity="0.28"/>
+      <stop offset="60%" stop-color="#2c8489" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#0d2532" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tileTop" x1="56" y1="68" x2="206" y2="174" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f4fcfa"/>
+      <stop offset="55%" stop-color="#e3f5f1"/>
+      <stop offset="100%" stop-color="#cde9e4"/>
+    </linearGradient>
+    <linearGradient id="sideLeft" x1="36" y1="126" x2="128" y2="196" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#264e63"/>
+      <stop offset="100%" stop-color="#1c3d4f"/>
+    </linearGradient>
+    <linearGradient id="sideRight" x1="128" y1="196" x2="220" y2="126" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2a6870"/>
+      <stop offset="100%" stop-color="#3a8086"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="18" y1="18" x2="238" y2="238" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9fe3d5" stop-opacity="0.45"/>
+      <stop offset="50%" stop-color="#4e949c" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#83aed2" stop-opacity="0.35"/>
+    </linearGradient>
+    <pattern id="isoGrid" width="32" height="18.48" patternUnits="userSpaceOnUse">
+      <path d="M0 0 32 18.48M0 18.48 32 0" fill="none" stroke="#9fe3d5" stroke-width="0.6" stroke-opacity="0.14"/>
+    </pattern>
+    <clipPath id="badgeClip">
+      <rect x="8" y="8" width="240" height="240" rx="56"/>
+    </clipPath>
+  </defs>
+
+  <!-- Direct child rect kept for plugin bundle SVG schema validation -->
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#bg)"/>
+
+  <g clip-path="url(#badgeClip)">
+    <rect x="8" y="8" width="240" height="240" fill="url(#glow)"/>
+    <rect x="8" y="8" width="240" height="240" fill="url(#isoGrid)"/>
+
+    <!-- Ambient ground shadow -->
+    <ellipse cx="128" cy="186" rx="74" ry="24" fill="#06141c" opacity="0.42"/>
+
+    <!-- Isometric 3D bridge slab -->
+    <g stroke-linejoin="round">
+      <!-- Left bevel -->
+      <path d="M36 118 L128 171 L128 196 Q128 197 125 195 L38 145 Q36 144 36 141 Z" fill="url(#sideLeft)"/>
+      <!-- Right bevel -->
+      <path d="M128 171 L220 118 L220 141 Q220 144 218 145 L131 195 Q128 197 128 196 Z" fill="url(#sideRight)"/>
+      <!-- Top luminous surface -->
+      <path d="M124 66 Q128 63.5 132 66 L218 116 Q221 118 218 120 L132 170 Q128 172.5 124 170 L38 120 Q35 118 38 116 Z" fill="url(#tileTop)" stroke="#ffffff" stroke-opacity="0.7" stroke-width="1.5"/>
+
+      <!-- Outgoing / returning accent light bars along bevels -->
+      <path d="M56 143 L112 175" fill="none" stroke="#7cbbe3" stroke-width="5.5" stroke-linecap="round"/>
+      <path d="M144 175 L200 143" fill="none" stroke="#7ee8d6" stroke-width="5.5" stroke-linecap="round"/>
+
+      <!-- Isometric terminal prompt (>) on left half -->
+      <path d="M77 110 L108 109 L106 127" fill="none" stroke="#113240" stroke-width="10.5" stroke-linecap="round"/>
+      <!-- Isometric verified receipt check on right half -->
+      <path d="M126 124 L132 137 L177 109" fill="none" stroke="#1a7276" stroke-width="10.5" stroke-linecap="round"/>
+
+      <!-- Center bridge link dot -->
+      <circle cx="116" cy="119" r="4.5" fill="#2c8f92"/>
+    </g>
   </g>
+
+  <!-- Crisp inner border frame -->
+  <rect x="9.5" y="9.5" width="237" height="237" rx="54.5" fill="none" stroke="url(#rim)" stroke-width="2.5"/>
 </svg>

@@ -1,0 +1,143 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="338" viewBox="0 0 1120 338" role="img" aria-labelledby="title desc">
+  <title id="title">agy-codex Asynchronous Collaboration Architecture (Dark)</title>
+  <desc id="desc">Antigravity launches agy-codex in the background, dispatching review, debug, or isolated Git worktree tasks to OpenAI Codex and receiving compact receipts.</desc>
+  <defs>
+    <linearGradient id="canvasBg" x1="0" y1="0" x2="1120" y2="338" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0b1d27"/>
+      <stop offset="55%" stop-color="#102b38"/>
+      <stop offset="100%" stop-color="#143a47"/>
+    </linearGradient>
+    <linearGradient id="cardHost" x1="32" y1="30" x2="324" y2="308" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#122e3d"/>
+      <stop offset="100%" stop-color="#0e2430"/>
+    </linearGradient>
+    <linearGradient id="cardHub" x1="386" y1="114" x2="698" y2="224" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#143b49"/>
+      <stop offset="100%" stop-color="#102f3c"/>
+    </linearGradient>
+    <linearGradient id="cardWorker" x1="760" y1="30" x2="1088" y2="308" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#133843"/>
+      <stop offset="100%" stop-color="#0f2c36"/>
+    </linearGradient>
+    <linearGradient id="railOut" x1="324" y1="74" x2="758" y2="74" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#76bae6"/>
+      <stop offset="100%" stop-color="#6fe7d2"/>
+    </linearGradient>
+    <linearGradient id="railIn" x1="760" y1="264" x2="326" y2="264" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6fe7d2"/>
+      <stop offset="100%" stop-color="#76bae6"/>
+    </linearGradient>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="0.9" fill="#9fe3d5" opacity="0.11"/>
+    </pattern>
+  </defs>
+
+  <!-- Outer container -->
+  <rect x="0.75" y="0.75" width="1118.5" height="336.5" rx="18" fill="url(#canvasBg)" stroke="#265967" stroke-width="1.5"/>
+  <rect x="1" y="1" width="1118" height="336" rx="18" fill="url(#dots)"/>
+
+  <!-- COLUMN 1: ANTIGRAVITY HOST -->
+  <g>
+    <rect x="32" y="30" width="292" height="278" rx="14" fill="url(#cardHost)" stroke="#31667d" stroke-width="1.2"/>
+    <!-- Top accent bar -->
+    <rect x="52" y="30" width="84" height="3" rx="1.5" fill="#76bae6"/>
+
+    <!-- Host header -->
+    <rect x="50" y="48" width="128" height="22" rx="11" fill="#173d50" stroke="#3b7894" stroke-width="0.9"/>
+    <circle cx="63" cy="59" r="3.5" fill="#76bae6"/>
+    <text x="73" y="63" font-family="'SFMono-Regular', ui-monospace, Consolas, monospace" font-size="10.5" font-weight="700" letter-spacing="0.8" fill="#bfe3fa">HOST · PLAN</text>
+
+    <text x="50" y="100" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="22" font-weight="700" fill="#eef9fb">Antigravity</text>
+    <text x="50" y="121" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="12.5" fill="#98c0cc">Main conversation stays unblocked</text>
+
+    <!-- Step 1 -->
+    <rect x="50" y="138" width="256" height="44" rx="9" fill="#0c202b" stroke="#234e61" stroke-width="1"/>
+    <text x="64" y="156" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="600" fill="#d7eff5">1. Write task brief</text>
+    <text x="64" y="173" font-family="'SFMono-Regular', ui-monospace, Consolas, monospace" font-size="10.5" fill="#7dbad9">.codex-tasks/&lt;id&gt;-spec.md</text>
+
+    <!-- Step 2 -->
+    <rect x="50" y="191" width="256" height="44" rx="9" fill="#0c202b" stroke="#234e61" stroke-width="1"/>
+    <text x="64" y="209" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="600" fill="#d7eff5">2. Reactive background run</text>
+    <text x="64" y="226" font-family="'SFMono-Regular', ui-monospace, Consolas, monospace" font-size="9.8" fill="#7ee8d6">run_command · WaitMsBeforeAsync: 500</text>
+
+    <!-- Step 3 -->
+    <rect x="50" y="244" width="256" height="44" rx="9" fill="#0c202b" stroke="#234e61" stroke-width="1"/>
+    <text x="64" y="262" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="600" fill="#d7eff5">3. Auto-wake on completion</text>
+    <text x="64" y="279" font-family="'SFMono-Regular', ui-monospace, Consolas, monospace" font-size="10.5" fill="#9ac7d4">read_file on relevant sections only</text>
+  </g>
+
+  <!-- COLUMN 2: BIDIRECTIONAL BRIDGE & CLI HUB -->
+  <!-- Top Dispatch Rail -->
+  <g>
+    <line x1="324" y1="74" x2="750" y2="74" stroke="url(#railOut)" stroke-width="2.5" stroke-dasharray="6 5"/>
+    <path d="M746 67 L758 74 L746 81" fill="none" stroke="#6fe7d2" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="414" y="56" width="256" height="36" rx="18" fill="#10303d" stroke="#368087" stroke-width="1.2"/>
+    <text x="542" y="71" text-anchor="middle" font-family="'SFMono-Regular', ui-monospace, Consolas, monospace" font-size="10" font-weight="700" letter-spacing="1" fill="#7ee8d6">DISPATCH →</text>
+    <text x="542" y="85" text-anchor="middle" font-family="'SFMono-Regular', ui-monospace, Consolas, monospace" font-size="11" fill="#ddf5f2">agy-codex run  /  resume</text>
+  </g>
+
+  <!-- Vertical connectors into center hub -->
+  <line x1="542" y1="92" x2="542" y2="114" stroke="#367a84" stroke-width="1.5"/>
+  <line x1="542" y1="224" x2="542" y2="246" stroke="#367a84" stroke-width="1.5"/>
+
+  <!-- Center CLI Bridge Hub -->
+  <g>
+    <rect x="386" y="114" width="312" height="110" rx="14" fill="url(#cardHub)" stroke="#3e8a8d" stroke-width="1.4"/>
+    <text x="542" y="142" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="700" fill="#eefbf8">agy-codex CLI Bridge</text>
+
+    <!-- Three capability tags -->
+    <rect x="404" y="156" width="88" height="26" rx="7" fill="#0d2531" stroke="#2c6a75" stroke-width="1"/>
+    <text x="448" y="173" text-anchor="middle" font-family="'SFMono-Regular', ui-monospace, Consolas, monospace" font-size="10.5" font-weight="600" fill="#a8efe2">Sandbox</text>
+
+    <rect x="498" y="156" width="88" height="26" rx="7" fill="#0d2531" stroke="#2c6a75" stroke-width="1"/>
+    <text x="542" y="173" text-anchor="middle" font-family="'SFMono-Regular', ui-monospace, Consolas, monospace" font-size="10.5" font-weight="600" fill="#b4dcf5">UUID State</text>
+
+    <rect x="592" y="156" width="88" height="26" rx="7" fill="#0d2531" stroke="#2c6a75" stroke-width="1"/>
+    <text x="636" y="173" text-anchor="middle" font-family="'SFMono-Regular', ui-monospace, Consolas, monospace" font-size="10.5" font-weight="600" fill="#a8efe2">--async</text>
+
+    <text x="542" y="206" text-anchor="middle" font-family="'SFMono-Regular', ui-monospace, Consolas, monospace" font-size="10.5" fill="#8bb9c4">~/.codex/state/codex-exec/</text>
+  </g>
+
+  <!-- Bottom Receipt Rail -->
+  <g>
+    <line x1="760" y1="264" x2="334" y2="264" stroke="url(#railIn)" stroke-width="2.5" stroke-dasharray="6 5"/>
+    <path d="M338 257 L326 264 L338 271" fill="none" stroke="#76bae6" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="394" y="246" width="296" height="36" rx="18" fill="#102c3d" stroke="#3c7391" stroke-width="1.2"/>
+    <text x="542" y="261" text-anchor="middle" font-family="'SFMono-Regular', ui-monospace, Consolas, monospace" font-size="10" font-weight="700" letter-spacing="1" fill="#8ccbf0">← COMPACT RECEIPT</text>
+    <text x="542" y="275" text-anchor="middle" font-family="'SFMono-Regular', ui-monospace, Consolas, monospace" font-size="10.8" fill="#dff0fa">{ status, thread_id, summary_file }</text>
+  </g>
+
+  <!-- COLUMN 3: CODEX EXECUTION MODES -->
+  <!-- Card 1: Review -->
+  <g>
+    <rect x="760" y="30" width="328" height="82" rx="13" fill="url(#cardWorker)" stroke="#317b7e" stroke-width="1.2"/>
+    <rect x="760" y="46" width="3.5" height="50" rx="1.75" fill="#6fe7d2"/>
+    <text x="780" y="59" font-family="'SFMono-Regular', ui-monospace, Consolas, monospace" font-size="14.5" font-weight="700" fill="#eefbf8">codex-review</text>
+    <rect x="984" y="43" width="88" height="22" rx="11" fill="#14454a" stroke="#398a88" stroke-width="0.9"/>
+    <text x="1028" y="58" text-anchor="middle" font-family="'SFMono-Regular', ui-monospace, Consolas, monospace" font-size="10.5" font-weight="600" fill="#9df2e2">read-only</text>
+    <text x="780" y="81" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="12" fill="#a2cdd2">Independent diff, PR &amp; migration audit</text>
+    <text x="780" y="99" font-family="'SFMono-Regular', ui-monospace, Consolas, monospace" font-size="10.5" fill="#77b6bc">--mode review · --tier deep | regular</text>
+  </g>
+
+  <!-- Card 2: Debug -->
+  <g>
+    <rect x="760" y="128" width="328" height="82" rx="13" fill="url(#cardWorker)" stroke="#317087" stroke-width="1.2"/>
+    <rect x="760" y="144" width="3.5" height="50" rx="1.75" fill="#76bae6"/>
+    <text x="780" y="157" font-family="'SFMono-Regular', ui-monospace, Consolas, monospace" font-size="14.5" font-weight="700" fill="#eefbf8">codex-debug</text>
+    <rect x="984" y="141" width="88" height="22" rx="11" fill="#153c50" stroke="#3f7c9c" stroke-width="0.9"/>
+    <text x="1028" y="156" text-anchor="middle" font-family="'SFMono-Regular', ui-monospace, Consolas, monospace" font-size="10.5" font-weight="600" fill="#b4dcf5">read-only</text>
+    <text x="780" y="179" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="12" fill="#a2cdd2">Root-cause tracing &amp; competing hypotheses</text>
+    <text x="780" y="197" font-family="'SFMono-Regular', ui-monospace, Consolas, monospace" font-size="10.5" fill="#77b6bc">--mode debug · exact UUID follow-ups</text>
+  </g>
+
+  <!-- Card 3: Worktree -->
+  <g>
+    <rect x="760" y="226" width="328" height="82" rx="13" fill="url(#cardWorker)" stroke="#3c8a7f" stroke-width="1.2"/>
+    <rect x="760" y="242" width="3.5" height="50" rx="1.75" fill="#8df0c8"/>
+    <text x="780" y="255" font-family="'SFMono-Regular', ui-monospace, Consolas, monospace" font-size="14.5" font-weight="700" fill="#eefbf8">codex-worktree</text>
+    <rect x="976" y="239" width="96" height="22" rx="11" fill="#184a48" stroke="#459c8b" stroke-width="0.9"/>
+    <text x="1024" y="254" text-anchor="middle" font-family="'SFMono-Regular', ui-monospace, Consolas, monospace" font-size="10.5" font-weight="600" fill="#aaf5d8">--worktree</text>
+    <text x="780" y="277" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="12" fill="#a2cdd2">Parallel edits in isolated Git worktrees</text>
+    <text x="780" y="295" font-family="'SFMono-Regular', ui-monospace, Consolas, monospace" font-size="10.5" fill="#77b6bc">diff-worktree → apply-worktree --cleanup</text>
+  </g>
+</svg>
