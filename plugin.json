@@ -16,6 +16,6 @@
   },
   "homepage": "https://github.com/AfonsoZhang/agy-codex",
   "repository": "https://github.com/AfonsoZhang/agy-codex",
-  "license": "CC-BY-NC-SA-4.0",
+  "license": "MIT",
   "keywords": ["codex", "openai", "code-review", "debugging", "worktree", "async", "multi-model"]
 }

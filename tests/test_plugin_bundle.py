@@ -22,7 +22,7 @@ class PluginBundleTests(unittest.TestCase):
         self.assertEqual(manifest["name"], "codex-reviewer")
         self.assertEqual(manifest["displayName"], "Codex Bridge")
         self.assertEqual(manifest["version"], "1.1.0")
-        self.assertEqual(manifest["license"], "CC-BY-NC-SA-4.0")
+        self.assertEqual(manifest["license"], "MIT")
         prompts = manifest["suggestedPrompts"]
         self.assertIsInstance(prompts, list)
         self.assertEqual(len(prompts), 3)
