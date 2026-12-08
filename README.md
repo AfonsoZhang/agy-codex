@@ -1,6 +1,12 @@
 # agy-codex
 
-Run Codex from Antigravity or Claude Code. The MCP service and CLI share saved
+Codex is excellent at writing code. Over time, though, we've found it harder
+to work with Codex directly, especially when we want to steer a task or pick
+up a conversation where we left off. We built `agy-codex` so we could do that
+from Antigravity or Claude Code. You can give Codex a task, check its progress,
+and send a follow-up to the same thread.
+
+The MCP service and CLI share saved
 threads and asynchronous jobs in `~/.codex/state/codex-exec/`. Existing Novum
 sessions remain available after installing the standalone project.
 
