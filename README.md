@@ -4,11 +4,12 @@ Codex is excellent at writing code. Over time, we've found it harder to talk
 through a change with Codex or pick up a conversation where we left off.
 It increasingly feels like a tool we reach for once we know what we want to build.
 
-That's why we built `agy-codex`. Say you're planning a migration in Antigravity
-or Claude Code. Ask Codex to review the patch in the background while you work
-out the rollout plan in the same conversation. An asynchronous call returns a
-job ID you can use to check progress. When the review is ready, you can ask
-“Which callers would this break?” in the Codex thread that reviewed the patch.
+That's why we built `agy-codex`. Antigravity or Claude Code can submit a task
+to Codex for asynchronous execution. For example, when you ask for a migration
+review, the plugin starts `codex exec` in the background and returns a job ID.
+Codex reviews the patch and writes its findings to a file. Use the job ID to
+check progress, then use the Codex thread ID to ask “Which callers would this
+break?” with the review still in context.
 
 Use `--async` on the CLI or `async: true` via MCP. Both share job and thread
 records, so you can start a review in chat and check it from your terminal.
