@@ -5,8 +5,8 @@ description: Delegate a coding task to Codex in an isolated Git worktree when ch
 
 # Isolated coding task
 
-1. Write a UTF-8 brief to `.codex-tasks/<task-id>-spec.md` for each task. Specify allowed files, constraints, the exact acceptance test command, and the requirement to leave changes uncommitted (no `git commit` or `git push`). Ask for the absolute worktree path in the final summary.
-2. Launch a separate `codex` call per brief. Pass the absolute project `cwd`, matching `taskId`, absolute `promptFile`, `sandbox: "workspace-write"`, `worktree: true`, and `async: true`.
-3. Wait on each `jobId` via bounded `codex-wait` calls. Read the worktree path from the completed job's `summaryFile` and confirm it with `git worktree list`.
-4. Inside that worktree, run `git status --short` and `git diff HEAD`, inspect untracked files, and run the acceptance test command. If it fails, send the command and failure to `codex-reply` on the exact `threadId`. Recheck the revised diff and tests.
-5. Show the verified changes and test result before applying them. Integrate only the reviewed files and hunks when the requested task includes applying changes to the main workspace.
+1. Write a UTF-8 brief to `.codex-tasks/<task-id>-spec.md` for each independent task. Specify allowed files, constraints, acceptance commands, and the requirement to leave edits uncommitted.
+2. Run `agy-codex run --mode code --worktree --cwd <abs-path> --task-id <task-id> --spec <abs-spec-path>` via Antigravity's `run_command` with `WaitMsBeforeAsync: 500` and `NotificationTimeoutSeconds: 600`. For parallel slices, add `--async` to each launch. Collect the job IDs and issue one background `agy-codex wait --job-id <job-id> --timeout 600` with `WaitMsBeforeAsync: 500`, repeating `--job-id` for each additional slice.
+3. On completion, read the relevant sections of `summary_file`. Run `agy-codex diff-worktree --thread-id <UUID>` with the receipt's exact `thread_id`. Use the worktree path printed in the status heading to inspect untracked files and run the acceptance commands inside that worktree.
+4. If changes need rework, run `agy-codex resume --thread-id <UUID> --prompt "<required changes and test output>"` with the same reactive background settings. Inspect the revised diff and rerun the tests.
+5. When integration is in scope, land the verified changes with `agy-codex apply-worktree --thread-id <UUID> --cleanup`. If the edits should be discarded, remove the worktree with `agy-codex clean-worktree --thread-id <UUID>`.

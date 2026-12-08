@@ -250,6 +250,12 @@ class WorkerMaintenanceTests(unittest.TestCase):
             self.gc("--older-than", "0")
             self.assertTrue(any(c.args[0] == command for c in run.call_args_list))
 
+    def assert_plugin_installed(self, plugin):
+        for name in ("plugin.json", "assets/logo.svg", "rules/AGENTS.md", "skills/codex-review/SKILL.md",
+                     "skills/codex-debug/SKILL.md", "skills/codex-worktree/SKILL.md"):
+            self.assertTrue((plugin / name).is_file(), name)
+        self.assertFalse((plugin / "mcp_config.json").exists())
+
     def test_registration_excludes_plugin_in_common_git_directory(self):
         git_dir = self.root / "git metadata"
         subprocess.run(["git", "init", "-q", "--separate-git-dir", str(git_dir), str(self.project)], check=True)
@@ -257,39 +263,25 @@ class WorkerMaintenanceTests(unittest.TestCase):
         for project in (self.project, self.project / "nested"):
             project.mkdir(exist_ok=True)
             path = register.configure(project)
+            self.assertEqual(path, project / ".agents/plugins/codex-reviewer")
+            self.assert_plugin_installed(path)
             register.configure(project)
             subprocess.run(["git", "-C", str(project), "check-ignore", "-q", str(path)], check=True)
         self.assertEqual(exclude.read_text().splitlines(), [
             "prior-entry", ".agents/plugins/codex-reviewer/", "nested/.agents/plugins/codex-reviewer/"])
 
-    def test_global_claude_registration_uses_profile_directory(self):
-        profile = self.root / "claude-profile"
-        os.environ["CLAUDE_CONFIG_DIR"] = str(profile)
-        path = register.configure(self.project, host="claude", global_scope=True)
-        self.assertEqual(path, profile / ".claude.json")
-        self.assertIn("codex", json.loads(path.read_text())["mcpServers"])
-        self.assertFalse((self.home / ".claude.json").exists())
-        override = self.root / "custom.json"
-        os.environ["CLAUDE_CONFIG_PATH"] = str(override)
-        self.assertEqual(register.configure(self.project, host="claude", global_scope=True), override)
-
     def test_global_registration_paths_and_settings(self):
-        for overrides in (False, True):
-            if overrides:
-                os.environ.update(GEMINI_CONFIG_DIR=str(self.root / "gemini"), CLAUDE_CONFIG_PATH=str(self.root / "claude/user.json"))
-            gemini = Path(os.environ.get("GEMINI_CONFIG_DIR", self.home / ".gemini/config"))
-            plugin = gemini / "plugins/codex-reviewer"
-            self.assertEqual(register.configure(self.project, global_scope=True), plugin / "mcp_config.json")
-            self.assertIn("--receipt-only", json.loads((plugin / "mcp_config.json").read_text())["mcpServers"]["codex"]["args"])
-            self.assertTrue((plugin / "plugin.json").is_file())
-            claude = Path(os.environ.get("CLAUDE_CONFIG_PATH", self.home / ".claude.json"))
-            existing = {"theme": "dark", "mcpServers": {"other": {"command": "custom"}}}
-            self.write(claude, json.dumps(existing))
-            with patch.object(sys, "argv", ["agy-codex-register", "--global", "--host", "claude", "--project", str(self.project)]), redirect_stdout(StringIO()):
-                register.main()
-            data = json.loads(claude.read_text())
-            self.assertEqual(data["mcpServers"].pop("codex")["command"], sys.executable)
-            self.assertEqual(data, existing)
+        for config in (self.home / ".gemini/config", self.root / "gemini"):
+            with self.subTest(config=config):
+                if config == self.root / "gemini":
+                    os.environ["GEMINI_CONFIG_DIR"] = str(config)
+                plugin = config / "plugins/codex-reviewer"
+                self.assertEqual(register.configure(self.project, global_scope=True), plugin)
+                self.assert_plugin_installed(plugin)
+                argv = ["agy-codex-register", "--global", "--project", str(self.project)]
+                with patch.object(sys, "argv", argv), redirect_stdout(StringIO()) as output:
+                    register.main()
+                self.assertEqual(output.getvalue().strip(), str(plugin))
         self.assertEqual(list(self.project.iterdir()), [])
 
 

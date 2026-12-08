@@ -4,20 +4,25 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agy-codex"
-version = "1.0.0"
-description = "Run and resume Codex tasks from Antigravity via MCP or CLI"
+version = "2.0.0"
+description = "Run and resume Codex tasks with a standalone CLI and native Antigravity skills and rules"
 readme = "README.md"
 requires-python = ">=3.9"
 license = {file = "LICENSE"}
 
 [project.scripts]
 agy-codex = "agy_codex_worker:main"
-agy-codex-mcp = "agy_codex_mcp:main"
 agy-codex-register = "agy_codex_register:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
-py-modules = ["agy_codex_worker", "agy_codex_mcp", "agy_codex_sessions", "agy_codex_register"]
+py-modules = ["agy_codex_worker", "agy_codex_sessions", "agy_codex_register"]
 
 [tool.setuptools.data-files]
-"share/agy-codex" = ["THIRD_PARTY_NOTICES.md", "licenses/LICENSE-aris"]
+"share/agy-codex" = ["THIRD_PARTY_NOTICES.md"]
+"share/agy-codex/plugin" = ["plugin.json"]
+"share/agy-codex/plugin/assets" = ["assets/logo.svg"]
+"share/agy-codex/plugin/rules" = ["rules/AGENTS.md"]
+"share/agy-codex/plugin/skills/codex-review" = ["skills/codex-review/SKILL.md"]
+"share/agy-codex/plugin/skills/codex-debug" = ["skills/codex-debug/SKILL.md"]
+"share/agy-codex/plugin/skills/codex-worktree" = ["skills/codex-worktree/SKILL.md"]

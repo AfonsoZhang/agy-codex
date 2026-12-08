@@ -5,7 +5,6 @@ from io import StringIO
 import json
 import os
 from pathlib import Path
-import queue
 import stat
 import subprocess
 import sys
@@ -15,7 +14,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
-from agy_codex_register import configure as configure_antigravity
+import agy_codex_register as register
 
 FAKE_WORKER_CODEX = r'''#!/usr/bin/env python3
 import json, os, subprocess, sys, time
@@ -60,46 +59,76 @@ print(json.dumps({"type": "turn.completed", "usage": {"input_tokens": 100, "cach
 
 
 class AntigravityConfigTests(unittest.TestCase):
-    def test_plugin_config_idempotent_and_preserves_user_settings(self):
-        with tempfile.TemporaryDirectory(prefix='aris agy ') as temp:
-            root = Path(temp)
-            mcp_path = configure_antigravity(root)
-            plugin_dir = root / '.agents' / 'plugins' / 'codex-reviewer'
-            manifest = json.loads((plugin_dir / 'plugin.json').read_text(encoding='utf-8'))
-            self.assertEqual(manifest['name'], 'codex-reviewer')
-            first = json.loads(mcp_path.read_text(encoding='utf-8'))
-            self.assertEqual(first['mcpServers']['codex']['command'], sys.executable)
-            self.assertEqual(first['mcpServers']['codex']['args'], [str(ROOT / 'src/agy_codex_mcp.py'), '--receipt-only'])
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix='agy codex ')
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.plugin = self.root / '.agents/plugins/codex-reviewer'
+        self.legacy = self.plugin / 'mcp_config.json'
 
-            # Re-running is idempotent.
-            configure_antigravity(root)
-            self.assertEqual(json.loads(mcp_path.read_text(encoding='utf-8')), first)
+    def test_plugin_sync_is_idempotent_and_refreshes_managed_files(self):
+        self.assertEqual(register.configure(self.root), self.plugin)
+        files = ['plugin.json', 'assets/logo.svg', 'rules/AGENTS.md',
+                 'skills/codex-review/SKILL.md', 'skills/codex-debug/SKILL.md',
+                 'skills/codex-worktree/SKILL.md']
+        for name in files:
+            self.assertEqual((self.plugin / name).read_bytes(), (ROOT / name).read_bytes())
+        mtimes = [(self.plugin / name).stat().st_mtime_ns for name in files]
+        register.configure(self.root)
+        self.assertEqual([(self.plugin / name).stat().st_mtime_ns for name in files], mtimes)
 
-            # Existing user customization is preserved verbatim.
-            custom = {'mcpServers': {'codex': {'command': 'custom-codex', 'args': ['--mine']}}}
-            mcp_path.write_text(json.dumps(custom, indent=2) + '\n', encoding='utf-8')
-            configure_antigravity(root)
-            self.assertEqual(json.loads(mcp_path.read_text(encoding='utf-8')), custom)
+        manifest = self.plugin / 'plugin.json'
+        manifest.write_text('{"name": "codex-reviewer", "version": "1.0.0"}')
+        custom = self.plugin / 'custom.txt'
+        custom.write_bytes(b'keep')
+        register.configure(self.root)
+        self.assertEqual(manifest.read_bytes(), (ROOT / 'plugin.json').read_bytes())
+        self.assertEqual(custom.read_bytes(), b'keep')
+        self.assertFalse(self.legacy.exists())
 
+    def test_removes_only_the_legacy_server(self):
+        self.plugin.mkdir(parents=True)
+        other = {'other': {'command': 'another-tool', 'args': ['--mine']}}
+        for script in ('src/agy_codex_mcp.py', '.agents/mcp-servers/codex-exec/server.py'):
+            for servers, settings in (({}, {}), (other, {}), ({}, {'enabled': True})):
+                with self.subTest(script=script, servers=servers, settings=settings):
+                    old = {'command': sys.executable, 'args': [str(self.root / script), '--receipt-only']}
+                    self.legacy.write_text(json.dumps({'mcpServers': {'codex': old, **servers}, **settings}))
+                    register.configure(self.root)
+                    if servers or settings:
+                        self.assertEqual(json.loads(self.legacy.read_bytes()), {'mcpServers': servers, **settings})
+                    else:
+                        self.assertFalse(self.legacy.exists())
 
-    def test_migrate_novum_entries_for_both_hosts(self):
-        for host, location, flags in (
-            ('antigravity', '.agents/plugins/codex-reviewer/mcp_config.json', ['--receipt-only']),
-            ('claude', '.mcp.json', []),
-        ):
-            with self.subTest(host=host), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
-                path = root / location
-                path.parent.mkdir(parents=True, exist_ok=True)
-                old = str(root / '.agents/mcp-servers/codex-exec/server.py')
-                entry = {'command': 'python3', 'args': [old, *flags], 'env': {'KEEP': 'yes'}}
-                other = {'command': 'another-tool'}
-                path.write_text(json.dumps({'mcpServers': {'codex': entry, 'other': other}}))
-                configure_antigravity(root, host)
-                servers = json.loads(path.read_text())['mcpServers']
-                self.assertEqual(servers['codex']['args'], [str(ROOT / 'src/agy_codex_mcp.py'), *flags])
-                self.assertEqual(servers['codex']['env'], entry['env'])
-                self.assertEqual(servers['other'], other)
+    def test_preserves_unrelated_or_unreadable_config_verbatim(self):
+        self.plugin.mkdir(parents=True)
+        for content in (b'{ "mcpServers": { "codex": { "command": "custom", "args": ["/my/server.py"] } } }',
+                        b'not JSON', b'\xff', b'[]', b'{"mcpServers": null}'):
+            with self.subTest(content=content):
+                self.legacy.write_bytes(content)
+                register.configure(self.root)
+                self.assertEqual(self.legacy.read_bytes(), content)
+
+    def test_finds_installed_bundle(self):
+        data = self.root / 'data'
+        prefix = self.root / 'venv'
+        module = prefix / 'site-packages/agy_codex_register.py'
+        with patch.object(register, '__file__', str(module)), \
+             patch.object(register.sysconfig, 'get_path', return_value=str(data)), \
+             patch.object(sys, 'prefix', str(prefix)):
+            with self.assertRaisesRegex(FileNotFoundError, 'plugin bundle'):
+                register.configure(self.root)
+            # The data scheme takes priority when both locations have a bundle.
+            for base in (prefix, data):
+                with self.subTest(base=base):
+                    source = base / 'share/agy-codex/plugin'
+                    for name in register.BUNDLE_FILES:
+                        path = source / name
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        path.write_bytes((ROOT / name).read_bytes())
+                    (source / 'rules/AGENTS.md').write_text(base.name)
+                    plugin = register.configure(self.root)
+                    self.assertEqual((plugin / 'rules/AGENTS.md').read_text(), base.name)
 
 
 class CodexWorkerCliTests(unittest.TestCase):
@@ -202,7 +231,7 @@ class CodexWorkerCliTests(unittest.TestCase):
         self.assertIn('sandbox_mode="read-only"', second_argv)
         self.assertIn('gpt-review-pro', second_argv)
 
-    def test_detached_async_cli_and_mcp_status_interop(self):
+    def test_detached_async_cli_poll_wait_cancel(self):
         launched = self.run_worker(
             'run', '--mode', 'review', '--async',
             '--cwd', str(self.repo), '--task-id', 'async-audit',
@@ -213,13 +242,10 @@ class CodexWorkerCliTests(unittest.TestCase):
         job_meta = json.loads((self.repo / '.codex-tasks' / 'async-audit-job.json').read_text(encoding='utf-8'))
         job_id = job_meta['job_id']
 
-        # Load MCP server against the same CODEX_EXEC_STATE_DIR and inspect the CLI-spawned async job!
-        os.environ['CODEX_EXEC_STATE_DIR'] = str(self.state_dir)
-        spec = importlib.util.spec_from_file_location('codex_exec_shared', ROOT / 'src/agy_codex_mcp.py')
-        mcp_mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mcp_mod)
-        mcp_status = mcp_mod.handle_call({'id': 1, 'params': {'name': 'codex-status', 'arguments': {'jobId': job_id}}}, queue.Queue(), [])
-        self.assertEqual(mcp_status['result']['structuredContent']['jobId'], job_id)
+        polled = json.loads(self.run_worker('poll', '--job-id', job_id, '--json').stdout)
+        self.assertEqual(Path(polled['summary_file']), self.repo / '.codex-tasks/async-audit-summary.md')
+        listed = json.loads(self.run_worker('poll', '--list', '--json').stdout)
+        self.assertEqual([job['job_id'] for job in listed['jobs']], [job_id])
 
         waited = self.run_worker('wait', '--job-id', job_id, '--timeout', '5', '--json')
         waited_data = json.loads(waited.stdout)

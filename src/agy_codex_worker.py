@@ -6,13 +6,12 @@ Key capabilities:
      `danger-full-access` implicitly from `~/.codex/config.toml`.
   2. File/stdin UTF-8 prompt delivery (`--spec`) + `.codex-tasks/<task-id>-summary.md` output,
      automatically excluding `.codex-tasks/` in `.git/info/exclude`.
-  3. Exact UUID thread persistence in `~/.codex/state/codex-exec/threads/<id>.json`
-     (shared with `agy-codex-mcp`; `resume --last` is forbidden).
+  3. Exact UUID thread persistence in `~/.codex/state/codex-exec/threads/<id>.json`.
   4. Two non-blocking async execution patterns:
-     - Antigravity reactive background task: launch `run` / `reply` via `run_command` with
+     - Antigravity reactive background task: launch `run` / `resume` via `run_command` with
        `WaitMsBeforeAsync: 500` so Antigravity wakes automatically on completion.
      - Detached async daemon (`--async`): spawns an independent background worker immediately,
-       returning `job_id` for `poll`, `wait`, or `cancel` (also inspectable via MCP `codex-status`).
+       returning `job_id` for `poll`, `wait`, or `cancel`.
   5. Native `codex exec --worktree` isolation (`diff-worktree`, `apply-worktree`, `clean-worktree`)
      for parallel `workspace-write` slices.
 """
@@ -1243,7 +1242,6 @@ def cmd_gc(args: argparse.Namespace) -> int:
             if path in active_files:
                 continue
             # Launchers reserve an empty summary before publishing their job.
-            # Synchronous MCP calls can also hold a reservation without a job record.
             if path.name.endswith("-summary.md") and info.st_size == 0 and path not in finished_summaries:
                 continue
             if path.parent == _jobs_dir() and not _gc_job_eligible(path):
@@ -1316,7 +1314,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--startup-wait", type=float, default=0.15, help="Seconds to wait for initial thread.started in --async mode")
     p_run.set_defaults(func=cmd_run)
 
-    p_sessions = sub.add_parser("sessions", help="List this project's saved Codex worker and MCP threads as JSON")
+    p_sessions = sub.add_parser("sessions", help="List this project's saved Codex threads as JSON")
     p_sessions.add_argument("--cwd", default=".", help="Original project or worktree directory")
     p_sessions.add_argument("--limit", type=int, default=20, help="Maximum number of threads, newest first")
     p_sessions.set_defaults(func=cmd_sessions)

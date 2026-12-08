@@ -5,7 +5,7 @@ description: Use Codex for independent root-cause analysis when a bug resists di
 
 # Root-cause debugging
 
-1. Capture the exact reproduction command, failure trace, relevant file paths, and expected behavior in a UTF-8 brief at `.codex-tasks/<task-id>-spec.md`. Include known seeds or timing conditions for intermittent failures.
-2. Ask for competing hypotheses and one observation or test that distinguishes them. Call `codex` with the absolute project `cwd`, matching `taskId`, absolute `promptFile`, `sandbox: "read-only"`, `config: {"model_reasoning_effort": "xhigh"}`, and `async: true`.
-3. Use bounded `codex-wait` calls on the returned `jobId`. Once complete, read the diagnosis from `summaryFile` and trace its predictions through the local code. Run the reproduction or a focused test and record which predictions hold.
-4. If results conflict, send the observations via `codex-reply` on the same `threadId`. Once the cause is confirmed, report the evidence. If a fix is in scope, use the codex-worktree skill to implement and test it in isolation.
+1. Write the reproduction command, failure trace, expected behavior, and relevant paths in a UTF-8 brief at `.codex-tasks/<task-id>-spec.md`. Include any known seed or timing condition. Ask for competing hypotheses and a test that distinguishes them.
+2. Run `agy-codex run --mode debug --cwd <abs-path> --task-id <task-id> --spec <abs-spec-path>` via Antigravity's `run_command` with `WaitMsBeforeAsync: 500` and `NotificationTimeoutSeconds: 600`. Diagnosis runs read-only by default. Continue other work until the completion notification.
+3. On success, use `read_file` on the diagnosis in `summary_file`. Trace its predictions through the local code and run the reproduction or a focused test. Record which predictions hold.
+4. If evidence conflicts, run `agy-codex resume --thread-id <UUID> --prompt "<observations and follow-up>"` on the exact returned `thread_id` with the same background settings. Once the cause is confirmed, delegate an in-scope fix via the `codex-worktree` skill.
