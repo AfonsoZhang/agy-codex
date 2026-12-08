@@ -1,26 +1,12 @@
 # agy-codex
 
-Codex is excellent at writing code. Over time, we've found it harder to talk
-through a change with Codex or pick up a conversation where we left off.
-It increasingly feels like a tool we reach for once we know what we want to build.
+用 **Antigravity + Codex** 替代 Claude Code：在 Antigravity 里讨论需求、定方案，再通过 `agy-codex` 把实现和代码审查交给 Codex。整套流程无需 Claude 账号。
 
-That's why we built `agy-codex`. Antigravity or Claude Code can submit a task
-to Codex for asynchronous execution. For example, when you ask for a migration
-review, the plugin starts `codex exec` in the background and returns a job ID.
-Codex reviews the patch and writes its findings to a file. Use the job ID to
-check progress, then use the Codex thread ID to ask “Which callers would this
-break?” with the review still in context.
+中文开发者社区曾集中反馈 Claude 账号被封，中国大陆也不在 Anthropic 的支持地区之列。对于因此想换掉 Claude Code 的开发者，Antigravity 可以从项目开始就作为对话入口，之后每次改代码、看审查结果，也都在这里继续。[社区反馈汇总](https://dev.agent.space/zh-hans/blog/claude-code-account-suspended-china) · [Anthropic 支持地区政策](https://www.anthropic.com/legal/supported-regions)
 
-To save input tokens in the host conversation, the plugin sends Antigravity
-a short completion receipt by default. It contains the status, Codex thread ID,
-and path to the full review. If you only need the finding about one caller,
-Antigravity can read that passage. The rest of the review stays on disk.
+比如，你让 Codex 审查一次数据库迁移，插件会在后台启动 `codex exec` 并返回任务 ID。你可以用它查看进度。审查完成后，Antigravity 默认只收到状态、Codex 会话 ID 和报告路径。想知道“这次迁移会影响哪些调用方？”时，可以沿用会话 ID 追问，也可以让 Antigravity 只读取报告中的相关段落，节省对话上下文。
 
-Use `--async` on the CLI or `async: true` via MCP. Both share job and thread
-records, so you can start a review in chat and check it from your terminal.
-For parallel coding tasks, `--worktree` gives each task its own Git worktree
-so you can inspect the changes separately. Saved sessions are available in
-`~/.codex/state/codex-exec/`.
+命令行用 `--async`，MCP 用 `async: true`。两种入口共享任务和会话记录，所以在对话里发起的审查也能从终端查看。并行处理多个改动时，`--worktree` 会为每个任务创建独立的 Git 工作树，方便逐项检查。会话记录默认保存在 `~/.codex/state/codex-exec/`。
 
 ## Install
 
