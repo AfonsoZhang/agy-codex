@@ -62,7 +62,8 @@ def configure(root: Path, host="antigravity", global_scope: bool = False) -> Pat
         flags = ["--receipt-only"]
     else:
         if global_scope:
-            path = Path(os.environ.get("CLAUDE_CONFIG_PATH") or Path.home() / ".claude.json")
+            config_dir = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home())
+            path = Path(os.environ.get("CLAUDE_CONFIG_PATH") or config_dir / ".claude.json")
             path.parent.mkdir(parents=True, exist_ok=True)
         else:
             path = root / ".mcp.json"

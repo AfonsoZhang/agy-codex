@@ -283,34 +283,29 @@ def load_reviewer_defaults(cwd: Path, tier: str = "deep") -> Tuple[Optional[str]
 
     effort_key = "effort_regular" if tier == "regular" else "effort_deep"
 
-    cfg_model: Optional[str] = None
-    cfg_effort: Optional[str] = None
     config_home = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
-    candidates = [
+    candidates = (
         cwd / ".agy-codex.json",
         cwd / ".agents" / "agy-codex.json",
         config_home / "agy-codex" / "config.json",
         cwd / ".tools" / "reviewer.json",
-    ]
-    research_root = os.environ.get("RESEARCH_ROOT")
-    if research_root:
-        candidates.append(Path(research_root) / ".tools" / "reviewer.json")
-
-    for cand in candidates:
-        if cand.is_file():
-            try:
-                raw = json.loads(cand.read_text(encoding="utf-8"))
-                if isinstance(raw, dict):
-                    if isinstance(raw.get("model"), str) and raw["model"].strip():
-                        cfg_model = raw["model"].strip()
-                    effort = raw.get(effort_key)
-                    if isinstance(effort, str) and effort.strip() in VALID_EFFORTS:
-                        cfg_effort = effort.strip()
-                    break
-            except (OSError, ValueError):
-                continue
-
-    return env_default("MODEL") or cfg_model, env_default(effort_key.upper()) or cfg_effort
+    )
+    model = env_default("MODEL")
+    effort = env_default(effort_key.upper())
+    for path in candidates:
+        try:
+            config = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(config, dict):
+            cfg_model = config.get("model")
+            cfg_effort = config.get(effort_key)
+            if isinstance(cfg_model, str):
+                model = model or cfg_model.strip() or None
+            if isinstance(cfg_effort, str) and cfg_effort.strip() in VALID_EFFORTS:
+                effort = effort or cfg_effort.strip()
+            break
+    return model, effort
 
 
 def read_prompt_source(spec: Optional[str], prompt: Optional[str]) -> str:
@@ -1128,14 +1123,6 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     auth = probe("login", "status")
     if auth["ok"]:
         auth["detail"] = "Codex reports a logged-in session"
-    elif os.environ.get("OPENAI_API_KEY", "").strip():
-        auth = {"ok": True, "detail": "OPENAI_API_KEY is set"}
-    else:
-        try:
-            if (CODEX_HOME / "auth.json").is_file():
-                auth = {"ok": True, "detail": "Codex auth.json is present"}
-        except OSError as exc:
-            auth = {"ok": False, "detail": str(exc)}
     checks["auth"] = auth
 
     try:
@@ -1201,6 +1188,32 @@ def _gc_job_eligible(path: Path) -> bool:
     return False
 
 
+def _job_task_files() -> Tuple[set, set]:
+    """Collect live files and known finished summaries before pruning job records."""
+    active = set()
+    finished_summaries = set()
+    for record in _jobs_dir().glob("*.json"):
+        job = load_job(record.stem, reconcile=False)
+        if not job:
+            continue
+        status = job.get("status")
+        for field in ("summary_file", "prompt_file", "events_file", "worker_log"):
+            value = job.get(field)
+            if not isinstance(value, str) or not os.path.isabs(value):
+                continue
+            try:
+                path = Path(value).resolve()
+            except (OSError, RuntimeError, ValueError):
+                continue
+            if status in ("queued", "running"):
+                active.add(path)
+                if field == "summary_file" and isinstance(job.get("task_id"), str):
+                    active.add(path.parent / f"{job['task_id']}-job.json")
+            elif field == "summary_file" and status in ("completed", "failed", "cancelled"):
+                finished_summaries.add(path)
+    return active, finished_summaries
+
+
 def _gc_candidates(args: argparse.Namespace) -> Iterator[Path]:
     yield from _jobs_dir().glob("*")
     if args.prune_threads:
@@ -1220,11 +1233,18 @@ def _gc_candidates(args: argparse.Namespace) -> Iterator[Path]:
 
 def cmd_gc(args: argparse.Namespace) -> int:
     cutoff = time.time() - args.older_than * 86400
+    active_files, finished_summaries = _job_task_files() if args.include_tasks else (set(), set())
     removed = reclaimed = 0
     for path in _gc_candidates(args):
         try:
             info = path.lstat()
             if not stat.S_ISREG(info.st_mode) or info.st_mtime >= cutoff:
+                continue
+            if path in active_files:
+                continue
+            # Launchers reserve an empty summary before publishing their job.
+            # Synchronous MCP calls can also hold a reservation without a job record.
+            if path.name.endswith("-summary.md") and info.st_size == 0 and path not in finished_summaries:
                 continue
             if path.parent == _jobs_dir() and not _gc_job_eligible(path):
                 continue

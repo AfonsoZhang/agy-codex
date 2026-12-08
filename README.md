@@ -19,8 +19,8 @@ Antigravity can read that passage. The rest of the review stays on disk.
 Use `--async` on the CLI or `async: true` via MCP. Both share job and thread
 records, so you can start a review in chat and check it from your terminal.
 For parallel coding tasks, `--worktree` gives each task its own Git worktree
-so you can inspect the changes separately. Existing Novum sessions remain
-available in `~/.codex/state/codex-exec/`.
+so you can inspect the changes separately. Saved sessions are available in
+`~/.codex/state/codex-exec/`.
 
 ## Install
 
@@ -33,16 +33,24 @@ agy-codex-register --project /path/to/project
 
 Restart Antigravity in the target project to load its project-local
 `codex-reviewer` plugin. For Claude Code, pass `--host claude` to the same
-registration command. The installer updates the previous Novum default entry
-and preserves custom server commands. A Python virtual environment with
-`pip install .` also works. Keep its scripts directory on PATH for CLI use.
+registration command. The installer preserves custom server commands. You can
+also run `pip install .` in a virtual environment and use the CLI from there.
 
 Use `agy-codex --help` for the CLI or `agy-codex-mcp` for standalone stdio.
 Antigravity registration uses `--receipt-only` and returns a result-file path.
 Claude registration returns the response inline. Both default to read-only
 execution. Set `CODEX_EXEC_STATE_DIR` to override the shared state directory.
-In review mode, the CLI reads `.tools/reviewer.json` from the target project,
-then from `RESEARCH_ROOT` if set.
+In review mode, the CLI looks for the first readable JSON object among
+`.agy-codex.json` and `.agents/agy-codex.json` in the target project,
+`$XDG_CONFIG_HOME/agy-codex/config.json` (default `~/.config/agy-codex/config.json`),
+then the project's `.tools/reviewer.json`. Override individual values with
+`AGY_CODEX_MODEL`, `AGY_CODEX_EFFORT_DEEP`, or `AGY_CODEX_EFFORT_REGULAR`.
+The corresponding `REVIEWER_*` variables also work.
+
+`agy-codex doctor` checks authentication with `codex login status`.
+Use `agy-codex gc --include-tasks --dry-run` to preview cleanup of project task
+files. GC preserves active job files and empty summary reservations whose jobs
+have not been confirmed finished.
 
 ## MCP Tools & Asynchronous Execution
 

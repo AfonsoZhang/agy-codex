@@ -79,7 +79,6 @@ class WorkerMaintenanceTests(unittest.TestCase):
 
     def test_config_priority_and_environment_overrides(self):
         files = [
-            Path(os.environ["RESEARCH_ROOT"]) / ".tools/reviewer.json",
             self.project / ".tools/reviewer.json",
             Path(os.environ["XDG_CONFIG_HOME"]) / "agy-codex/config.json",
             self.project / ".agents/agy-codex.json",
@@ -144,14 +143,15 @@ class WorkerMaintenanceTests(unittest.TestCase):
         for name in ("codex_bin", "resume_support", "auth"):
             self.assertFalse(checks[name]["ok"])
 
-    def test_doctor_required_checks_and_auth_fallbacks(self):
+    def test_doctor_preserves_login_failure_with_local_credentials(self):
         os.environ["LOGIN_EXIT"] = "1"
         self.assertFalse(self.doctor(status=1)["auth"]["ok"])
         os.environ["OPENAI_API_KEY"] = "secret environment token"
-        self.assertTrue(self.doctor()["auth"]["ok"])
-        del os.environ["OPENAI_API_KEY"]
+        self.assertFalse(self.doctor(status=1)["auth"]["ok"])
         self.write(self.codex_home / "auth.json", "secret credentials")
-        self.assertTrue(self.doctor()["auth"]["ok"])
+        del os.environ["OPENAI_API_KEY"]
+        self.assertFalse(self.doctor(status=1)["auth"]["ok"])
+        os.environ["LOGIN_EXIT"] = "0"
         os.environ["RESUME_EXIT"] = "1"
         self.assertFalse(self.doctor(status=1)["resume_support"]["ok"])
         del os.environ["RESUME_EXIT"]
@@ -190,6 +190,28 @@ class WorkerMaintenanceTests(unittest.TestCase):
             self.assertEqual(result, {"dry_run": dry_run, "removed_files": 1, "reclaimed_bytes": 6})
             self.assertEqual(task.exists(), dry_run)
         self.assertTrue(all(p.is_file() for p in kept))
+
+    def test_gc_preserves_task_files_and_distinct_summary_reservations(self):
+        tasks = self.project / ".codex-tasks"
+        tasks.mkdir()
+        records = self.state / "jobs"
+        summaries = []
+        for status in ("queued", "running", "completed"):
+            path = worker.reserve_summary(tasks, "audit")
+            summaries.append(path)
+            if status == "running":
+                path.write_text("output in progress")
+            self.write(records / (status + ".json"), json.dumps({
+                "status": status, "task_id": "audit", "summary_file": str(path),
+            }))
+        receipt = self.write(tasks / "audit-job.json", '{"job_id":"running"}')
+        unpublished = worker.reserve_summary(tasks, "starting")
+        for dry_run in (True, False):
+            result = self.gc("--include-tasks", "--older-than", "0", *(["--dry-run"] if dry_run else []))
+            self.assertEqual(result["removed_files"], 2)  # completed job and its empty summary
+            self.assertEqual(summaries[2].exists(), dry_run)
+            self.assertTrue(all(p.exists() for p in [*summaries[:2], receipt, unpublished]))
+        self.assertNotIn(worker.reserve_summary(tasks, "audit"), summaries[:2])
 
     def test_gc_threads_require_opt_in_and_preserve_live_worktrees(self):
         threads = self.state / "threads"
@@ -239,6 +261,17 @@ class WorkerMaintenanceTests(unittest.TestCase):
             subprocess.run(["git", "-C", str(project), "check-ignore", "-q", str(path)], check=True)
         self.assertEqual(exclude.read_text().splitlines(), [
             "prior-entry", ".agents/plugins/codex-reviewer/", "nested/.agents/plugins/codex-reviewer/"])
+
+    def test_global_claude_registration_uses_profile_directory(self):
+        profile = self.root / "claude-profile"
+        os.environ["CLAUDE_CONFIG_DIR"] = str(profile)
+        path = register.configure(self.project, host="claude", global_scope=True)
+        self.assertEqual(path, profile / ".claude.json")
+        self.assertIn("codex", json.loads(path.read_text())["mcpServers"])
+        self.assertFalse((self.home / ".claude.json").exists())
+        override = self.root / "custom.json"
+        os.environ["CLAUDE_CONFIG_PATH"] = str(override)
+        self.assertEqual(register.configure(self.project, host="claude", global_scope=True), override)
 
     def test_global_registration_paths_and_settings(self):
         for overrides in (False, True):

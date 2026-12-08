@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "codex": {
+      "command": "python3",
+      "args": [
+        "${PLUGIN_ROOT}/src/agy_codex_mcp.py",
+        "--receipt-only"
+      ]
+    }
+  }
+}
