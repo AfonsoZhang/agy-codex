@@ -1,0 +1,21 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "codex-reviewer",
+  "displayName": "Codex Bridge",
+  "version": "1.1.0",
+  "description": "Delegate asynchronous code reviews, root-cause debugging, and isolated Git worktree coding tasks to OpenAI Codex with compact receipts.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Run an independent Codex review on my current git diff and summarize critical findings",
+    "Ask Codex to debug the failing test asynchronously and verify its root-cause hypothesis",
+    "Delegate this refactor to Codex in an isolated Git worktree and show me the diff before applying"
+  ],
+  "author": {
+    "name": "AfonsoZhang",
+    "url": "https://github.com/AfonsoZhang"
+  },
+  "homepage": "https://github.com/AfonsoZhang/agy-codex",
+  "repository": "https://github.com/AfonsoZhang/agy-codex",
+  "license": "CC-BY-NC-SA-4.0",
+  "keywords": ["codex", "openai", "code-review", "debugging", "worktree", "async", "multi-model"]
+}
