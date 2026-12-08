@@ -21,18 +21,22 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import math
 import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
+from agy_codex_register import _ensure_git_exclude
 from agy_codex_sessions import THREAD_ID_RE, project_sessions, session_cwd
 
 
@@ -57,6 +61,16 @@ WRITE_GUARDRAIL = """
 """
 
 REVIEW_GUARDRAIL = """
+
+---
+[Independent Audit & Review Guardrails]
+- Operate strictly read-only. Do not modify workspace files.
+- Anchor every finding in exact file paths, line numbers or symbol identifiers, and verifiable evidence from the codebase or artifacts.
+- Separate confirmed bugs, regressions, security issues, or edge-case gaps from unverified hypotheses. Never fabricate test outputs or assume unverified runtime behavior.
+- Group findings by severity (`Critical`, `Major`, `Minor`) and state the minimal justified fix for each.
+"""
+
+PAPER_REVIEW_GUARDRAIL = """
 
 ---
 [Independent Audit & Review Guardrails]
@@ -211,7 +225,7 @@ def save_job(job_id: str, data: Dict[str, Any]) -> Dict[str, Any]:
     return payload
 
 
-def load_job(job_id: str) -> Optional[Dict[str, Any]]:
+def load_job(job_id: str, *, reconcile: bool = True) -> Optional[Dict[str, Any]]:
     if not JOB_ID_RE.match(job_id):
         return None
     p = job_file(job_id)
@@ -224,7 +238,7 @@ def load_job(job_id: str) -> Optional[Dict[str, Any]]:
             return None
     except (OSError, ValueError):
         return None
-    if data.get("status") in ("queued", "running"):
+    if reconcile and data.get("status") in ("queued", "running"):
         child_pid = data.get("child_pid")
         owner_pid = data.get("pid")
         # Give freshly queued jobs a brief window before declaring owner dead
@@ -257,47 +271,41 @@ def list_jobs(limit: int = 20) -> List[Dict[str, Any]]:
 
 def ensure_git_exclude(cwd: Path, entry: str = ".codex-tasks/") -> None:
     try:
-        out = subprocess.check_output(
-            ["git", "-C", str(cwd), "rev-parse", "--git-common-dir"],
-            stderr=subprocess.DEVNULL,
-            text=True,
-        ).strip()
-        if not out:
-            return
-        git_common = Path(out)
-        if not git_common.is_absolute():
-            git_common = (cwd / git_common).resolve()
-        info_dir = git_common / "info"
-        info_dir.mkdir(parents=True, exist_ok=True)
-        exclude_file = info_dir / "exclude"
-        existing = exclude_file.read_text(encoding="utf-8") if exclude_file.exists() else ""
-        lines = {ln.strip() for ln in existing.splitlines()}
-        if entry not in lines and entry.rstrip("/") not in lines:
-            prefix = "" if (not existing or existing.endswith("\n")) else "\n"
-            with exclude_file.open("a", encoding="utf-8") as fh:
-                fh.write(f"{prefix}{entry}\n")
-    except (OSError, subprocess.SubprocessError):
+        _ensure_git_exclude(cwd, entry)
+    except OSError:
         pass
 
 
 def load_reviewer_defaults(cwd: Path, tier: str = "deep") -> Tuple[Optional[str], Optional[str]]:
-    """Read optional reviewer model/effort defaults from env or `.tools/reviewer.json`."""
-    env_model = (os.environ.get("REVIEWER_MODEL") or "").strip() or None
-    env_effort_key = "REVIEWER_EFFORT_REGULAR" if tier == "regular" else "REVIEWER_EFFORT_DEEP"
-    env_effort = (os.environ.get(env_effort_key) or "").strip() or None
+    """Use environment overrides and the first readable reviewer config object."""
+    def env_default(key: str) -> Optional[str]:
+        return os.getenv("AGY_CODEX_" + key, "").strip() or os.getenv("REVIEWER_" + key, "").strip() or None
 
-    try:
-        config = json.loads((cwd / ".tools" / "reviewer.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return env_model, env_effort
-    if not isinstance(config, dict):
-        return env_model, env_effort
+    effort_key = "effort_regular" if tier == "regular" else "effort_deep"
 
-    model = config.get("model")
-    effort = config.get("effort_regular" if tier == "regular" else "effort_deep")
-    cfg_model = model.strip() if isinstance(model, str) else ""
-    cfg_effort = effort.strip() if isinstance(effort, str) else ""
-    return env_model or cfg_model or None, env_effort or (cfg_effort if cfg_effort in VALID_EFFORTS else None)
+    config_home = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
+    candidates = (
+        cwd / ".agy-codex.json",
+        cwd / ".agents" / "agy-codex.json",
+        config_home / "agy-codex" / "config.json",
+        cwd / ".tools" / "reviewer.json",
+    )
+    model = env_default("MODEL")
+    effort = env_default(effort_key.upper())
+    for path in candidates:
+        try:
+            config = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(config, dict):
+            cfg_model = config.get("model")
+            cfg_effort = config.get(effort_key)
+            if isinstance(cfg_model, str):
+                model = model or cfg_model.strip() or None
+            if isinstance(cfg_effort, str) and cfg_effort.strip() in VALID_EFFORTS:
+                effort = effort or cfg_effort.strip()
+            break
+    return model, effort
 
 
 def read_prompt_source(spec: Optional[str], prompt: Optional[str]) -> str:
@@ -317,6 +325,16 @@ def read_prompt_source(spec: Optional[str], prompt: Optional[str]) -> str:
     if not text.strip():
         raise SystemExit("ERROR: prompt content is empty")
     return text
+
+
+def job_prompt(args: argparse.Namespace, sandbox: str, profile: str) -> str:
+    prompt = read_prompt_source(args.spec, args.prompt)
+    if args.no_guardrail:
+        return prompt
+    guardrail = PAPER_REVIEW_GUARDRAIL if profile == "paper" else REVIEW_GUARDRAIL
+    if sandbox == "workspace-write":
+        guardrail = WRITE_GUARDRAIL
+    return prompt.rstrip() + guardrail
 
 
 def reserve_summary(tasks_dir: Path, task_id: str) -> Path:
@@ -522,6 +540,7 @@ def _run_job_record(job_id: str, record: Dict[str, Any], full_prompt: str) -> Tu
                 "origin_cwd": str(origin_cwd),
                 "worktree": worktree,
                 "mode": record.get("mode"),
+                "profile": record.get("profile", "code"),
                 "task_id": record["task_id"],
                 "summary_file": str(summary_file),
             })
@@ -550,6 +569,7 @@ def _run_job_record(job_id: str, record: Dict[str, Any], full_prompt: str) -> Tu
             "origin_cwd": str(origin_cwd),
             "worktree": worktree,
             "mode": record.get("mode"),
+            "profile": record.get("profile", "code"),
             "task_id": record["task_id"],
             "summary_file": str(summary_file),
         })
@@ -602,6 +622,8 @@ def _spawn_detached_job(job_id: str, record: Dict[str, Any], full_prompt: str, s
     jdir.mkdir(parents=True, exist_ok=True)
     prompt_path = jdir / f"{job_id}.prompt.txt"
     log_path = jdir / f"{job_id}.worker.log"
+    # Publish ownership before creating files that GC could see as orphans.
+    save_job(job_id, record)
     fd = os.open(str(prompt_path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as pfh:
         pfh.write(full_prompt)
@@ -715,12 +737,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     if args.worktree and sandbox == "read-only":
         raise SystemExit("ERROR: --worktree is only meaningful for workspace-write tasks")
 
-    raw_prompt = read_prompt_source(args.spec, args.prompt)
-    if args.no_guardrail:
-        full_prompt = raw_prompt
-    else:
-        guardrail = WRITE_GUARDRAIL if sandbox == "workspace-write" else REVIEW_GUARDRAIL
-        full_prompt = raw_prompt.rstrip() + guardrail
+    full_prompt = job_prompt(args, sandbox, args.profile)
 
     ensure_git_exclude(origin_cwd)
     task_id = sanitize_task_id(args.task_id, mode)
@@ -760,6 +777,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         "source": "cli",
         "kind": "run",
         "mode": mode,
+        "profile": args.profile,
         "status": "queued",
         "pid": os.getpid(),
         "child_pid": None,
@@ -806,12 +824,8 @@ def cmd_reply(args: argparse.Namespace) -> int:
     if args.effort:
         saved_cfg["model_reasoning_effort"] = args.effort
 
-    raw_prompt = read_prompt_source(args.spec, args.prompt)
-    if args.no_guardrail:
-        full_prompt = raw_prompt
-    else:
-        guardrail = WRITE_GUARDRAIL if sandbox == "workspace-write" else REVIEW_GUARDRAIL
-        full_prompt = raw_prompt.rstrip() + guardrail
+    profile = args.profile or remembered.get("profile") or "code"
+    full_prompt = job_prompt(args, sandbox, profile)
 
     ensure_git_exclude(origin_cwd)
     task_id = sanitize_task_id(args.task_id, f"reply-{thread_id[:8]}")
@@ -846,6 +860,7 @@ def cmd_reply(args: argparse.Namespace) -> int:
         "source": "cli",
         "kind": "reply",
         "mode": remembered.get("mode", "reply"),
+        "profile": profile,
         "status": "queued",
         "pid": os.getpid(),
         "child_pid": None,
@@ -1070,9 +1085,217 @@ def cmd_sessions(args: argparse.Namespace) -> int:
     return 0
 
 
+def _inside_worktree(cwd: Path) -> bool:
+    try:
+        return subprocess.check_output(
+            ["git", "-C", str(cwd), "rev-parse", "--is-inside-work-tree"],
+            stderr=subprocess.DEVNULL,
+        ).strip() == b"true"
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    binary = shutil.which(CODEX_BIN)
+
+    def probe(*arguments: str, version: bool = False) -> Dict[str, Any]:
+        if not binary:
+            return {"ok": False, "detail": "Codex executable unavailable"}
+        try:
+            result = subprocess.run(
+                [binary, *arguments], stdin=subprocess.DEVNULL, timeout=5,
+                stdout=subprocess.PIPE if version else subprocess.DEVNULL,
+                stderr=subprocess.STDOUT if version else subprocess.DEVNULL,
+                text=True, errors="replace",
+            )
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "detail": "Timed out after 5 seconds"}
+        except OSError as exc:
+            return {"ok": False, "detail": str(exc)}
+        if result.returncode:
+            return {"ok": False, "detail": f"Exited with status {result.returncode}"}
+        return {"ok": True, "detail": result.stdout.strip() if version else "Supported"}
+
+    checks = {
+        "codex_bin": probe("--version", version=True),
+        "resume_support": probe("exec", "resume", "--help"),
+    }
+    auth = probe("login", "status")
+    if auth["ok"]:
+        auth["detail"] = "Codex reports a logged-in session"
+    checks["auth"] = auth
+
+    try:
+        for directory in (_jobs_dir(), _threads_dir()):
+            directory.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(dir=directory) as handle:
+                handle.write(b"ok")
+        checks["state_dir"] = {"ok": True, "detail": f"Jobs and threads writable in {STATE_DIR}"}
+    except OSError as exc:
+        checks["state_dir"] = {"ok": False, "detail": str(exc)}
+
+    inside = _inside_worktree(args.cwd.expanduser())
+    detail = "Inside a Git worktree" if inside else "Outside a Git worktree (using --skip-git-repo-check)"
+    checks["git_repo"] = {"ok": True, "detail": detail}
+    ok = all(check["ok"] for check in checks.values())
+    if args.json:
+        print(json.dumps({"ok": ok, "checks": checks}))
+    else:
+        for name, check in checks.items():
+            print(f"{name}: {'OK' if check['ok'] else 'FAIL'} - {check['detail']}")
+    return 0 if ok else 1
+
+
+def _nonnegative_days(value: str) -> float:
+    days = float(value)
+    if not math.isfinite(days) or days < 0:
+        raise argparse.ArgumentTypeError("expected a finite, nonnegative number of days")
+    return days
+
+
+def _prunable_thread(path: Path) -> bool:
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(state, dict) or not isinstance(state.get("cwd"), str):
+            return False
+        cwd = Path(state["cwd"])
+        if not cwd.is_absolute():
+            return False
+        if isinstance(state.get("origin_cwd"), str) and cwd == Path(state["origin_cwd"]):
+            return True
+        try:
+            return not stat.S_ISDIR(cwd.stat().st_mode)
+        except (FileNotFoundError, NotADirectoryError):
+            return True
+    except (OSError, ValueError):
+        return False
+
+
+def _gc_job_eligible(path: Path) -> bool:
+    for suffix in (".json", ".events.jsonl", ".worker.log", ".prompt.txt"):
+        if path.name.endswith(suffix):
+            job_id = path.name[:-len(suffix)]
+            if not JOB_ID_RE.fullmatch(job_id):
+                return False
+            try:
+                if not stat.S_ISREG(job_file(job_id).lstat().st_mode):
+                    return False
+            except FileNotFoundError:
+                return suffix != ".json"
+            # Inspecting a job, including in a dry run, must not change its state.
+            job = load_job(job_id, reconcile=False)
+            return job is not None and job.get("status") in ("completed", "failed", "cancelled")
+    return False
+
+
+def _job_task_files() -> Tuple[set, set]:
+    """Collect live files and known finished summaries before pruning job records."""
+    active = set()
+    finished_summaries = set()
+    for record in _jobs_dir().glob("*.json"):
+        job = load_job(record.stem, reconcile=False)
+        if not job:
+            continue
+        status = job.get("status")
+        for field in ("summary_file", "prompt_file", "events_file", "worker_log"):
+            value = job.get(field)
+            if not isinstance(value, str) or not os.path.isabs(value):
+                continue
+            try:
+                path = Path(value).resolve()
+            except (OSError, RuntimeError, ValueError):
+                continue
+            if status in ("queued", "running"):
+                active.add(path)
+                if field == "summary_file" and isinstance(job.get("task_id"), str):
+                    active.add(path.parent / f"{job['task_id']}-job.json")
+            elif field == "summary_file" and status in ("completed", "failed", "cancelled"):
+                finished_summaries.add(path)
+    return active, finished_summaries
+
+
+def _gc_candidates(args: argparse.Namespace) -> Iterator[Path]:
+    yield from _jobs_dir().glob("*")
+    if args.prune_threads:
+        for path in _threads_dir().glob("*.json"):
+            if THREAD_ID_RE.fullmatch(path.stem):
+                yield path
+    if args.include_tasks:
+        tasks = args.cwd.expanduser().resolve() / ".codex-tasks"
+        if not tasks.is_symlink():
+            for parent, directories, files in os.walk(tasks):
+                directory = Path(parent)
+                # State storage can itself be configured inside .codex-tasks.
+                directories[:] = [d for d in directories if directory / d not in (_jobs_dir(), _threads_dir())]
+                for name in files:
+                    yield directory / name
+
+
+def cmd_gc(args: argparse.Namespace) -> int:
+    cutoff = time.time() - args.older_than * 86400
+    active_files, finished_summaries = _job_task_files() if args.include_tasks else (set(), set())
+    removed = reclaimed = 0
+    for path in _gc_candidates(args):
+        try:
+            info = path.lstat()
+            if not stat.S_ISREG(info.st_mode) or info.st_mtime >= cutoff:
+                continue
+            if path in active_files:
+                continue
+            # Launchers reserve an empty summary before publishing their job.
+            # Synchronous MCP calls can also hold a reservation without a job record.
+            if path.name.endswith("-summary.md") and info.st_size == 0 and path not in finished_summaries:
+                continue
+            if path.parent == _jobs_dir() and not _gc_job_eligible(path):
+                continue
+            if path.parent == _threads_dir() and not _prunable_thread(path):
+                continue
+            if not args.dry_run:
+                # A worker may have atomically replaced this file during inspection.
+                current = path.lstat()
+                if current.st_ino != info.st_ino or current.st_ctime_ns != info.st_ctime_ns:
+                    continue
+                path.unlink()
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            print(f"Skipping {path}: {exc}", file=sys.stderr)
+            continue
+        removed += 1
+        reclaimed += info.st_size
+
+    cwd = args.cwd.expanduser()
+    if not args.dry_run and _inside_worktree(cwd):
+        try:
+            subprocess.run(["git", "-C", str(cwd), "worktree", "prune"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            pass
+    if args.json:
+        print(json.dumps({"removed_files": removed, "reclaimed_bytes": reclaimed, "dry_run": args.dry_run}))
+    else:
+        action = "Would remove" if args.dry_run else "Removed"
+        print(f"{action} {removed} files ({reclaimed} bytes)")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="Orchestrate OpenAI Codex CLI tasks synchronously or asynchronously.")
     sub = p.add_subparsers(dest="subcmd", required=True)
+
+    doctor = sub.add_parser("doctor", help="Check Codex installation, authentication, and state storage")
+    doctor.add_argument("--cwd", type=Path, default=Path("."), help="Directory to check for a Git worktree")
+    doctor.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
+    doctor.set_defaults(func=cmd_doctor)
+
+    gc = sub.add_parser("gc", help="Clean up old job files in shared state storage")
+    gc.add_argument("--older-than", type=_nonnegative_days, default=7.0, metavar="DAYS", help="Minimum age in days (default: 7)")
+    gc.add_argument("--cwd", type=Path, default=Path("."), help="Project for Git worktree pruning and optional task cleanup")
+    gc.add_argument("--include-tasks", action="store_true", help="Also clean old files under the project's .codex-tasks/")
+    gc.add_argument("--prune-threads", action="store_true", help="Also clean old saved threads whose cwd is missing or equals their origin (default: keep all threads)")
+    gc.add_argument("--dry-run", action="store_true", help="Report eligible files and bytes without changing anything")
+    gc.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
+    gc.set_defaults(func=cmd_gc)
 
     p_run = sub.add_parser("run", help="Start a new Codex session (foreground or detached --async)")
     p_run.add_argument("--mode", choices=("code", "review", "debug"), required=True)
@@ -1080,9 +1303,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--task-id", help="Short slug for .codex-tasks/<task-id>-summary.md")
     p_run.add_argument("--spec", help="UTF-8 markdown spec file path (recommended)")
     p_run.add_argument("--prompt", help="Inline prompt string (for short prompts)")
-    p_run.add_argument("--model", help="Optional model override (defaults to .tools/reviewer.json in review mode)")
+    p_run.add_argument("--model", help="Override the configured model")
     p_run.add_argument("--effort", choices=VALID_EFFORTS, help="Reasoning effort override")
-    p_run.add_argument("--tier", choices=("deep", "regular"), default="deep", help="Reviewer effort tier from .tools/reviewer.json")
+    p_run.add_argument("--tier", choices=("deep", "regular"), default="deep", help="Configured reviewer effort tier")
+    p_run.add_argument("--profile", choices=("code", "paper"), default="code", help="Read-only review guardrails (default: code)")
     p_run.add_argument("--sandbox", choices=VALID_SANDBOXES, help="Explicit sandbox override")
     p_run.add_argument("--write", action="store_true", help="Allow workspace-write in --mode debug")
     p_run.add_argument("--worktree", action="store_true", help="Isolate write session in a managed Git worktree")
@@ -1103,6 +1327,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_rep.add_argument("--spec", help="UTF-8 markdown follow-up file path")
     p_rep.add_argument("--prompt", help="Inline follow-up prompt string")
     p_rep.add_argument("--model", help="Optional model override")
+    p_rep.add_argument("--profile", choices=("code", "paper"), help="Override the saved review profile (default for older threads: code)")
     p_rep.add_argument("--effort", choices=VALID_EFFORTS, help="Optional effort override")
     p_rep.add_argument("--sandbox", choices=VALID_SANDBOXES, help="Optional sandbox override")
     p_rep.add_argument("--no-guardrail", action="store_true", help="Send follow-up verbatim without appending guardrail block")

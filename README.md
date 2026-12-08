@@ -40,9 +40,17 @@ Use `agy-codex --help` for the CLI or `agy-codex-mcp` for standalone stdio.
 Antigravity registration uses `--receipt-only` and returns a result-file path.
 Claude registration returns the response inline. Both default to read-only
 execution. Set `CODEX_EXEC_STATE_DIR` to override the shared state directory.
-In review mode, the CLI reads `.tools/reviewer.json` from the target project.
-Use `REVIEWER_MODEL`, `REVIEWER_EFFORT_DEEP`, or `REVIEWER_EFFORT_REGULAR`
-to supply defaults across projects.
+In review mode, the CLI looks for the first readable JSON object among
+`.agy-codex.json` and `.agents/agy-codex.json` in the target project,
+`$XDG_CONFIG_HOME/agy-codex/config.json` (default `~/.config/agy-codex/config.json`),
+then the project's `.tools/reviewer.json`. Override individual values with
+`AGY_CODEX_MODEL`, `AGY_CODEX_EFFORT_DEEP`, or `AGY_CODEX_EFFORT_REGULAR`.
+The corresponding `REVIEWER_*` variables also work.
+
+`agy-codex doctor` checks authentication with `codex login status`.
+Use `agy-codex gc --include-tasks --dry-run` to preview cleanup of project task
+files. GC preserves active job files and empty summary reservations whose jobs
+have not been confirmed finished.
 
 ## MCP Tools & Asynchronous Execution
 
